@@ -378,7 +378,9 @@ pub fn serve(load: impl Fn() -> Result<Config> + Send + Sync + 'static, addr: &s
     let listener = TcpListener::bind(addrs.as_slice()).with_context(|| format!("listening on {addr}"))?;
     let local = listener.local_addr()?;
     let other = name.map(|n| format!("\nor, through the proxy for it, https://{n}/#{token}")).unwrap_or_default();
-    println!("Open http://{local}/#{token}{other}\n\nThe address holds the token; whoever has it can decide as {by}. Stop with Ctrl-C.");
+    // Whoever started this may read the first line and close the pipe: the page goes on all the same.
+    let hello = format!("Open http://{local}/#{token}{other}\n\nThe address holds the token; whoever has it can decide as {by}. Stop with Ctrl-C.\n");
+    let _ = std::io::Write::write_all(&mut std::io::stdout(), hello.as_bytes());
     std::io::stdout().flush()?;
     let shared = Arc::new((load, token, by.to_string(), Mutex::new(Cache::default()), name.map(str::to_string)));
     for stream in listener.incoming() {

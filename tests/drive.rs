@@ -634,9 +634,7 @@ fn results_that_go_together_are_merged_as_they_were_checked() {
 /// One request to the page's server: the status, and the body.
 fn http(port: u16, head: &str, body: &str) -> (u32, String) {
     use std::io::{Read, Write};
-    // The server may have been started a moment ago.
-    let connect = || std::net::TcpStream::connect(("127.0.0.1", port));
-    let mut s = (0..50).find_map(|_| connect().map_err(|_| std::thread::sleep(std::time::Duration::from_millis(100))).ok()).unwrap_or_else(|| connect().unwrap());
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     write!(s, "{head}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
     let mut t = String::new();
     s.read_to_string(&mut t).unwrap();
