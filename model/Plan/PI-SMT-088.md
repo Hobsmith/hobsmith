@@ -13,7 +13,7 @@ acceptance:
   - id: A3
     text: "The owner sees the state of the plans, unapproved requirements and new warnings"
 evidence:
-  - commit: f471ec7a9b2a0a3ece906f6cd9e644f6e0f3c510
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # f471ec7 before the history was made public
   - path: repo:tests/drive.rs
     criterion: [A1, A2]
   - path: repo:src/results.rs

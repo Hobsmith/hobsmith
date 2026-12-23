@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: c96560211bf6eb29c9728eb4609eddd4ee7f4a3a
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # c965602 before the history was made public
 questions:
   - id: Q1
     text: May the page answer to one more name, for a proxy on this machine, so that a phone reaches it through Tailscale?

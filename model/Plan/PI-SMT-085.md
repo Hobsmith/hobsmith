@@ -13,7 +13,7 @@ acceptance:
   - id: A3
     text: "A later result with the mistake is sent back before a review"
 evidence:
-  - commit: ff1e02912acb66f3700484fd37b98e382687a2b6
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # ff1e029 before the history was made public
   - path: repo:tests/drive.rs
     criterion: [A1, A2, A3]
 ---

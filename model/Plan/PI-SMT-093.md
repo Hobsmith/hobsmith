@@ -13,7 +13,7 @@ acceptance:
   - id: A3
     text: "The planner is asked for what each item makes"
 evidence:
-  - commit: 3b9ad8c8d03010e99a6f9aeee793acdea2aa1bc8
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 3b9ad8c before the history was made public
   - path: repo:src/complete.rs
     criterion: [A1]
   - path: repo:tests/drive.rs

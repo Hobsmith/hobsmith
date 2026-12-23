@@ -17,7 +17,7 @@ acceptance:
   - id: A5
     text: "The manual says how to write one, and an example works without an account"
 evidence:
-  - commit: 0ccfa02adbd8686d2acc186ea0f75fd381702076
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 0ccfa02 before the history was made public
   - path: repo:tests/drive.rs
     criterion: [A1, A2, A3, A4]
   - path: repo:defaults/guide/plugins.md

@@ -10,8 +10,8 @@ blockedBy:
   - PI-SMT-029
   - PI-SMT-030
 evidence:
-  - commit: fcd5583
-  - commit: d3f417d
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # fcd5583 before the history was made public
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # d3f417d before the history was made public
 ---
 
 `sysmith goal "<text>"` creates a goal in the model. `sysmith plan` launches a planning agent for

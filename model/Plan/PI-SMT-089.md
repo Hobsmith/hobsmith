@@ -11,7 +11,7 @@ acceptance:
   - id: A2
     text: "A finding that was written down is in the verdict, unless the reviewer withdrew it, after a handover and after a session that broke off"
 evidence:
-  - commit: 25fde30cb7eebe89f5391c88108e44b00ae76da1
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 25fde30 before the history was made public
   - path: repo:tests/drive.rs
     criterion: [A1, A2]
 questions:

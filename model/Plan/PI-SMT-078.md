@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: 05e5871379899eb2f049ee6bdd0ae82fc19916e1
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 05e5871 before the history was made public
 ---
 
 From the research of 22 December 2026, approved by the owner for the backlog.

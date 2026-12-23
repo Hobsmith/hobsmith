@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-026
 evidence:
-  - commit: ad7d269
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # ad7d269 before the history was made public
 ---
 
 Run a Syscribe MCP server for the model and read through it: the next item, an item's briefing,

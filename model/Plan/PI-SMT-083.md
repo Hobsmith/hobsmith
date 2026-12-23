@@ -13,7 +13,7 @@ acceptance:
   - id: A3
     text: "The workflow can give an item a new text although agents may not reword a criterion"
 evidence:
-  - commit: aa56b191926c48d0456e14e737ac65de7f0b31d4
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # aa56b19 before the history was made public
   - path: repo:src/priority.rs
     criterion: A1
   - path: repo:src/acceptance.rs

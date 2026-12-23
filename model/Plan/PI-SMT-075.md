@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: 0e003e8aaa8f21ceb1289330cc8bb7a94855dd6f
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 0e003e8 before the history was made public
 ---
 
 Asked for by the owner on 22 December 2026: scheduled tasks that are scripts or agents, whose answers call other tasks and

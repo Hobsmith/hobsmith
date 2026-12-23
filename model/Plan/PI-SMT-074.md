@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: 06355064432046d531c897fa5e2dfefa49d69f6d
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 0635506 before the history was made public
 ---
 
 Added by the owner on 22 December 2026, from a comparison with other tools (swfactory records evidence for every

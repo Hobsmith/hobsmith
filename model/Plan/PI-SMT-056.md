@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: 7843c0d4fc7dcfdc84e811c015e212af661f2b69
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 7843c0d before the history was made public
 ---
 
 When an attempt is cut short, keep the workspace's changes as a commit on a hidden ref, to resume from where a profile allows it. `sysmith init` writes a systemd user unit that restarts `sysmith drive`, for the owner to install.

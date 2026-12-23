@@ -14,7 +14,7 @@ questions:
     answer: "Yes"
     answeredAt: 2026-12-22T08:30:00Z
 evidence:
-  - commit: 00d07539547421692987f90cef9583290c80e63a
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 00d0753 before the history was made public
 ---
 
 Four faults seen with PI-EX-523 on 22 December 2026, after ADR-SMT-034:

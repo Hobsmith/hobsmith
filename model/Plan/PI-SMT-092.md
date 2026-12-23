@@ -15,12 +15,12 @@ acceptance:
   - id: A4
     text: "It finds the deviation in REQ-EX-676 of the first product that a review had passed"
 evidence:
-  - commit: 3b9ad8c8d03010e99a6f9aeee793acdea2aa1bc8
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 3b9ad8c before the history was made public
   - path: repo:src/sources.rs
     criterion: [A2]
   - path: repo:tests/drive.rs
     criterion: [A1, A3]
-  - commit: 3b9ad8c8d03010e99a6f9aeee793acdea2aa1bc8
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 3b9ad8c before the history was made public
     criterion: A4
     rationale: "Run by hand on 22 December 2026 over the requirements of one module of the first product: it found the second condition of the item that REQ-EX-676 leaves out."
 ---

@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: 57dc8624eef3b1bfa69d4c636c8ea310b89d3396
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 57dc862 before the history was made public
 ---
 
 Added by the owner on 22 December 2026, from a comparison with other tools (Gas Town runs its gates on the merged

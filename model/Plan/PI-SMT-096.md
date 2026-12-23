@@ -13,12 +13,12 @@ acceptance:
   - id: A3
     text: "The first product runs with the new name and keeps its journal, its branches and its unfinished work"
 evidence:
-  - commit: 5cf402c9d28692ebcce9b797bd61025c266a6f56
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 5cf402c before the history was made public
   - path: repo:src/formerly.rs
     criterion: A2
   - path: repo:README.md
     criterion: A1
-  - commit: 5cf402c9d28692ebcce9b797bd61025c266a6f56
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 5cf402c before the history was made public
     criterion: A3
     rationale: "The first product was brought over on 23 December 2026, after a rehearsal on a copy: configuration valid, 73 branches and kept results, journal and both unfinished items there."
 questions:

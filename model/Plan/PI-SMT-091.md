@@ -15,10 +15,10 @@ acceptance:
   - id: A4
     text: "A technical view shows the agents, the flow, the decision points and the retries"
 evidence:
-  - commit: "8a827f058b4ccc42cb9cdbdd81064c6c1b00b3e7"
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 8a827f0 before the history was made public
     criterion: A1
     rationale: "Built and taken out again: the owner wants to configure nothing and to see planning items only (Q2)."
-  - commit: 23d0e2dd718be1f5a56d9307e201298902357a0a
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 23d0e2d before the history was made public
   - path: repo:src/road.rs
     criterion: A2
   - path: repo:src/outer.rs

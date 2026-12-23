@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-026
 evidence:
-  - commit: b8e9e0c
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # b8e9e0c before the history was made public
 ---
 
 The owner's direction of 19 December 2026: architecture work on the first product is done by Claude,

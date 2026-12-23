@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: f787241f729a2abc410064261e04acc6b6189dfe
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # f787241 before the history was made public
 ---
 
 Asked for by the owner on 22 December 2026. The interface is there (ADR-SMT-005, ADR-SMT-014): a third adapter

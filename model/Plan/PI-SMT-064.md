@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: 6fcf251a964d3bb8dfadeecb5384bf43e09bda43
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 6fcf251 before the history was made public
 ---
 
 Build ADR-SMT-028 once it is accepted, in steps that each leave Sysmith working:

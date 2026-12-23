@@ -17,7 +17,7 @@ questions:
     answer: Task kinds, pipelines and gap rules in TOML files in the top-level repository; entry conditions and gap rules as named queries, or scripts for the rest. A work item names its kind through a Syscribe stereotype; a first-class Syscribe field is the fallback.
     answeredAt: 2026-12-19T10:48:01Z
 evidence:
-  - commit: 58df8cf
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 58df8cf before the history was made public
   - path: Architecture/ConfigFormat/_index.md
 ---
 

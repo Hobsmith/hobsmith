@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-026
 evidence:
-  - commit: 24e91fb
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 24e91fb before the history was made public
 ---
 
 A workspace as a local clone of one repository at a pinned commit. After the agent ends, compare

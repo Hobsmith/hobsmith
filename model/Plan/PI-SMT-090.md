@@ -13,7 +13,7 @@ acceptance:
   - id: A3
     text: "It can be read at the width of a phone"
 evidence:
-  - commit: cb12712918baff1417fa2b5c69174122113073e8
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # cb12712 before the history was made public
   - path: repo:src/flow.rs
     criterion: [A1, A2]
   - path: repo:defaults/web/app.js

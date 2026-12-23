@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: b5ec8f9686c222567145dd9558c7f13d47bfda11
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # b5ec8f9 before the history was made public
 ---
 
 Detectors that act during an attempt: a very long generation without a tool call, the same command repeated many times, many reads and no write after N steps. Each stops the attempt early and retries it with the matching hint, rather than waiting for the silence limit.

@@ -13,7 +13,7 @@ acceptance:
   - id: A3
     text: "It needs the token, and shows what agents wrote as text only"
 evidence:
-  - commit: be3d0fedefc4e4aebe7347079a9699affbe5ab00
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # be3d0fe before the history was made public
   - path: repo:defaults/web/app.js
     criterion: [A1, A2]
   - path: repo:tests/drive.rs

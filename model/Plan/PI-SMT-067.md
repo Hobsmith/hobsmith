@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-036
 evidence:
-  - commit: 019971e4e9893b1412cc85854a5679a95dc197f6
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 019971e before the history was made public
 ---
 
 Build ADR-SMT-031 once it is accepted:

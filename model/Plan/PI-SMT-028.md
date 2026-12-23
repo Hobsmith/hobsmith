@@ -6,7 +6,7 @@ status: done
 itemType: task
 parent: PI-SMT-026
 evidence:
-  - commit: 11e613c
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 11e613c before the history was made public
 ---
 
 The Rust crate and the `sysmith` command. Find the top-level repository from the current

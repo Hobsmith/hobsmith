@@ -13,7 +13,7 @@ acceptance:
   - id: A3
     text: "A fault that makes a loop endless does not hold up a run or a trial"
 evidence:
-  - commit: 0eff673a1e40a709838f2796044d110864574bc4
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 0eff673 before the history was made public
   - path: repo:tests/drive.rs
     criterion: [A1, A2]
   - path: repo:src/plant.rs

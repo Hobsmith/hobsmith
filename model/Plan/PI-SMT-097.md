@@ -17,8 +17,8 @@ acceptance:
   - id: A5
     text: "Who asked can be told when the work is done"
 evidence:
-  - commit: 3ad03dec586028bcd0ec7cb26ef1693667e7b8c2
-  - commit: 511e86beaf9d0b753a3e82c9724f6e9a7f554d5a
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 3ad03de before the history was made public
+  - commit: 1f01f5675f7b461c00943095c7a24d93b2c28510   # 511e86b before the history was made public
   - path: repo:tests/drive.rs
     criterion: A1
   - path: repo:tests/drive.rs
