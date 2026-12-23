@@ -31,7 +31,7 @@ syscribe --version && hobsmith --version   # "not found"? Put ~/.local/bin on yo
 Or build both, with a current [Rust](https://rustup.rs) and a C compiler:
 
 ```sh
-cargo install --locked --git https://github.com/sjames/syscribe --tag v0.67.0 syscribe
+cargo install --locked --git https://github.com/sjames/syscribe --tag v0.67.1 syscribe
 cargo install --locked --git https://github.com/Hobsmith/hobsmith hobsmith
 ```
 

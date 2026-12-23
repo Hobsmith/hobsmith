@@ -16,7 +16,7 @@ permissions:
 
 env:
   # The oldest release of Syscribe that Hobsmith works with.
-  SYSCRIBE: v0.67.0
+  SYSCRIBE: v0.67.1
 
 jobs:
   test:
