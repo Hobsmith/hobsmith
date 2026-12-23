@@ -50,7 +50,7 @@ Components, environments and checks: what the product is made of and how a resul
 ```toml
 # check: components
 [environment.host]
-requires = { syscribe = ">=0.66.0", cmake = ">=3.20" }   # each one `hobsmith check` runs `<tool> --version` for, and fails when it is missing or older
+requires = { syscribe = ">=0.67.0", cmake = ">=3.20" }   # each one `hobsmith check` runs `<tool> --version` for, and fails when it is missing or older
 setup = ""                  # optional: a command run in the workspace before the checks
 
 [component.model]

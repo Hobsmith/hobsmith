@@ -6,16 +6,14 @@ separate review judge every result; what passes is merged, what does not goes ba
 **Install** (Linux, x86-64; nothing has to be built):
 
 ```sh
-curl -LO https://github.com/Hobsmith/hobsmith/releases/latest/download/hobsmith-x86_64-unknown-linux-musl.tar.gz
-tar xzf hobsmith-x86_64-unknown-linux-musl.tar.gz
-install -D hobsmith-x86_64-unknown-linux-musl/hobsmith ~/.local/bin/hobsmith
+mkdir -p ~/.local/bin && cd ~/.local/bin
+curl -fL https://github.com/sjames/syscribe/releases/latest/download/syscribe-x86_64-unknown-linux-musl -o syscribe
+curl -fL https://github.com/Hobsmith/hobsmith/releases/latest/download/hobsmith-x86_64-unknown-linux-musl.tar.gz | tar xz --strip-components=1 hobsmith-x86_64-unknown-linux-musl/hobsmith
+chmod +x syscribe && cd -
+syscribe --version && hobsmith --version   # "not found"? Put ~/.local/bin on your PATH, or log in anew
 ```
 
-You also need git, an agent such as OpenCode or Claude Code, and Syscribe:
-
-```sh
-cargo install --locked --git https://github.com/sjames/syscribe --rev df3df8ee syscribe
-```
+You also need git and an agent, such as OpenCode or Claude Code, that is set up with a model.
 
 **Begin** with the [README](https://github.com/Hobsmith/hobsmith#begin) or `hobsmith guide setup`.
 

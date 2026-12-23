@@ -17,12 +17,21 @@ A *hob* is a household spirit of English folklore that does the work at night.
 
 ## Install
 
-You need Linux, git 2.40 or newer, a current [Rust](https://rustup.rs) with a C compiler (`sudo apt install build-essential` on
-Ubuntu), and one of the agents, set up with a model. Hobsmith needs a newer Syscribe than the last release, so both are built from
-their source; that takes some minutes:
+You need Linux, git 2.40 or newer, and one of the agents, set up with a model. Hobsmith and
+[Syscribe](https://github.com/sjames/syscribe) are one program each; for x86-64:
 
 ```sh
-cargo install --locked --git https://github.com/sjames/syscribe --rev df3df8ee syscribe
+mkdir -p ~/.local/bin && cd ~/.local/bin
+curl -fL https://github.com/sjames/syscribe/releases/latest/download/syscribe-x86_64-unknown-linux-musl -o syscribe
+curl -fL https://github.com/Hobsmith/hobsmith/releases/latest/download/hobsmith-x86_64-unknown-linux-musl.tar.gz | tar xz --strip-components=1 hobsmith-x86_64-unknown-linux-musl/hobsmith
+chmod +x syscribe && cd -
+syscribe --version && hobsmith --version   # "not found"? Put ~/.local/bin on your PATH, or log in anew
+```
+
+Or build both, with a current [Rust](https://rustup.rs) and a C compiler:
+
+```sh
+cargo install --locked --git https://github.com/sjames/syscribe --tag v0.67.0 syscribe
 cargo install --locked --git https://github.com/Hobsmith/hobsmith hobsmith
 ```
 

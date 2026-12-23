@@ -21,7 +21,7 @@ and `examples` topics before editing anything.
 ## 1. Find out what exists
 
 Check: is there a Git repository? A Syscribe model (a `model/` folder with `.syscribe.toml`)?
-`syscribe --version` (needs 0.66.0 with priorities and acceptance criteria; `hobsmith check` says so if not)? `hobsmith --version`? Is there already a `hobsmith/` folder (if so,
+`syscribe --version` (needs 0.67.0 or newer)? `hobsmith --version`? Is there already a `hobsmith/` folder (if so,
 read every file and `hobsmith check` first; you are extending, not starting)? Which agent tools are
 installed (`claude`, `opencode`, `pi`, `agy`, `muse`)? Is a local model server running (`curl -s localhost:8080/v1/models`)?
 

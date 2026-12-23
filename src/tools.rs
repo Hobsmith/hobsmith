@@ -12,7 +12,7 @@ pub struct ToolStatus {
 }
 
 /// Minimum versions of the tools every command needs.
-pub const REQUIRED: &[(&str, &str)] = &[("syscribe", "0.66.0"), ("git", "2.40.0")];
+pub const REQUIRED: &[(&str, &str)] = &[("syscribe", "0.67.0"), ("git", "2.40.0")];
 
 /// Parse the first `a.b.c` (or `a.b`) version number found in `text`.
 pub fn parse_version(text: &str) -> Option<Vec<u64>> {
@@ -53,16 +53,7 @@ pub fn check(name: &str, required: &str) -> ToolStatus {
 }
 
 pub fn check_required() -> Vec<ToolStatus> {
-    let mut out: Vec<ToolStatus> = REQUIRED.iter().map(|(n, r)| check(n, r)).collect();
-    // Priorities and acceptance criteria came to Syscribe after 0.66.0 and before its number changed.
-    let has = || Command::new("syscribe").args(["template", "PlanningItem"]).output().is_ok_and(|o| ["priority:", "acceptance:"].iter().all(|f| String::from_utf8_lossy(&o.stdout).contains(f)));
-    if let Some(s) = out.iter_mut().find(|t| t.name == "syscribe" && t.ok)
-        && !has()
-    {
-        s.ok = false;
-        s.required = "0.66.0 with priorities and acceptance criteria: `cargo install --locked --git https://github.com/sjames/syscribe syscribe`".into();
-    }
-    out
+    REQUIRED.iter().map(|(n, r)| check(n, r)).collect()
 }
 
 #[cfg(test)]

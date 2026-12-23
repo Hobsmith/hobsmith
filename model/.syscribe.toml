@@ -1,7 +1,7 @@
 # Syscribe settings for the Hobsmith model. A person edits this file; agents do not.
 
 [syscribe]
-minVersion = ">=0.66.0"
+minVersion = ">=0.67.0"
 
 [agents]
 # Git authors that count as agents in the history check.

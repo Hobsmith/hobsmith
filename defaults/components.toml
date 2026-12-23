@@ -1,5 +1,5 @@
 [environment.host]
-requires = { syscribe = ">=0.66.0" }
+requires = { syscribe = ">=0.67.0" }
 
 [component.model]
 paths = ["model/**"]

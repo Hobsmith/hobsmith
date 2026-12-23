@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 env:
-  # The commit of Syscribe that Hobsmith is developed with.
-  SYSCRIBE: df3df8ee
+  # The oldest release of Syscribe that Hobsmith works with.
+  SYSCRIBE: v0.67.0
 
 jobs:
   test:
@@ -26,21 +26,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # the model names commits as evidence
-      # Syscribe takes long to build: it is kept as soon as it is there, also when a test fails later.
-      - id: syscribe
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cargo/bin/syscribe
-          key: syscribe-${{ runner.os }}-${{ env.SYSCRIBE }}
       - name: Syscribe
-        if: steps.syscribe.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/sjames/syscribe --rev "$SYSCRIBE" syscribe
-      - if: steps.syscribe.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cargo/bin/syscribe
-          key: syscribe-${{ runner.os }}-${{ env.SYSCRIBE }}
-      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        run: |
+          f=syscribe-x86_64-unknown-linux-musl
+          mkdir -p ~/bin && cd ~/bin
+          curl -fsSL --remote-name-all "https://github.com/sjames/syscribe/releases/download/$SYSCRIBE/$f"{,.sha256}
+          sha256sum -c "$f.sha256"
+          install -m 755 "$f" syscribe
+          echo "$HOME/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@v6
         with:
           path: |
