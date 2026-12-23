@@ -615,6 +615,18 @@ impl Run<'_> {
                     self.owner_questions.extend(asked);
                     return verdict("ask", "it stopped to ask the owner before changing anything");
                 }
+                // A look that comes back and finds nothing to do is done for this time.
+                let finished = out.result.as_ref().filter(|r| r["status"] == "finished");
+                if let Some(r) = finished
+                    && self.client.call("get_element", json!({"ref": self.item, "detail": true}))?.pointer("/frontmatter/recurs").is_some_and(|r| !r.is_null())
+                {
+                    let said = r["summary"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+                    let _checkout = checkout(&mut self.client)?;
+                    self.client.complete(&self.item, None, Some(&format!("Nothing had to be changed. {said}")))?;
+                    self.client.reload()?;
+                    commit_model_files(&self.root, &mut self.client, &self.item, &[], &format!("{} done for this time: nothing had to be changed", self.item))?;
+                    self.say("done for this time: nothing had to be changed; it comes back when it is due");
+                }
                 return verdict("nothing", format!("attempt {} changed nothing ({})", attempt.number, out.detail));
             }
             // Leaving a finished result as it was is a dispute; finding unfinished work complete is not.

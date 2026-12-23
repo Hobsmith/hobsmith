@@ -1698,3 +1698,58 @@ else cp README.md "$FAKE/readme"; echo "The demo shall do more." >> "$(ls model/
     assert!(o.contains("goes on from the result") && !o.contains("conflicts with what was merged") && p.path("fake/readme").exists(), "{o}");
     assert!(done(&p.root(), "PI-DM-010") && p.item("PI-DM-010").contains("Is this enough?"), "{o}\n{}", p.item("PI-DM-010"));
 }
+
+#[test]
+fn an_item_that_recurs_is_done_for_this_time_and_comes_back() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    let file = p.root().join("model/Plan/PI-DM-010.md");
+    let edit = |a: &str, b: &str| {
+        let t = std::fs::read_to_string(&file).unwrap();
+        assert!(t.contains(a), "{a}: {t}");
+        std::fs::write(&file, t.replacen(a, b, 1)).unwrap();
+        p.git(&["commit", "-qam", "edit"]);
+    };
+    // Nobody edits a file that the drive is about to write: wait until it has committed nothing for a while.
+    let quiet = || {
+        let since = std::cell::RefCell::new((p.git(&["rev-parse", "HEAD"]), Instant::now()));
+        p.wait("quiet", || {
+            let head = p.git(&["rev-parse", "HEAD"]);
+            if head != since.borrow().0 {
+                *since.borrow_mut() = (head, Instant::now());
+            }
+            since.borrow().1.elapsed() > Duration::from_secs(3)
+        });
+    };
+    edit("itemType: task\n", "itemType: task\nrecurs: monthly\n");
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the first time", || p.log().contains("PI-DM-010: done for this time"));
+    p.wait("the drive to be idle", || p.log().contains("nothing can start"));
+    let t = p.item("PI-DM-010");
+    assert!(t.contains("status: todo") && t.contains("completions:") && t.contains("commit:") && !t.contains("claimedBy"), "{t}");
+    // One result is one completion, however often it is looked at.
+    assert!(p.run(&["reconcile"]).status.code().is_some());
+    quiet();
+    assert_eq!((p.item("PI-DM-010").matches("outcome: done").count(), p.calls("author")), (1, 1), "{}", p.item("PI-DM-010"));
+    // Two months later.
+    let t = p.item("PI-DM-010");
+    let date = t.lines().find(|l| l.contains("date:")).unwrap().trim().to_string();
+    edit(&date, &format!("{}2026-01-05", &date[..date.find("20").unwrap()]).replace('"', ""));
+    p.wait("the second time", || p.log().matches("PI-DM-010: done for this time").count() == 2);
+    let t = p.item("PI-DM-010");
+    assert!(t.contains("status: todo") && t.matches("outcome: done").count() == 2, "{t}");
+    assert_eq!(p.calls("author"), 2, "{}", p.log());
+    assert_eq!(p.git(&["log", "--merges", "--format=%s"]).lines().count(), 2);
+    // A time when there is nothing to change.
+    quiet();
+    p.script("author", "finish");
+    let t = p.item("PI-DM-010").replace(&date, "- date: 2026-01-06");
+    std::fs::write(&file, t).unwrap();
+    p.git(&["commit", "-qam", "later"]);
+    p.wait("the third time", || p.log().contains("PI-DM-010: done for this time: nothing had to be changed"));
+    p.wait("its release", || !p.item("PI-DM-010").contains("claimedBy"));
+    let t = p.item("PI-DM-010");
+    assert!(t.contains("status: todo") && t.contains("Nothing had to be changed. did it") && t.matches("outcome: done").count() == 3, "{t}");
+}

@@ -57,6 +57,12 @@ pub fn local_epoch(secs: i64) -> Option<String> {
     Some(format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec))
 }
 
+/// The day in the machine's local time, as `2026-12-23`.
+pub fn today() -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    local_epoch(now as i64).map(|t| t[..10].to_string()).unwrap_or_default()
+}
+
 /// Seconds since the epoch of an `at` the stream wrote (RFC 3339, UTC).
 pub fn epoch_of(at: &str) -> Option<i64> {
     let (date, time) = at.split_once('T')?;

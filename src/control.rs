@@ -267,8 +267,8 @@ fn accept(cfg: &Config, journal: &Journal, client: &mut ModelClient, item: &str,
         notes.push(format!("its open findings are in {id}"));
     }
     let _checkout = checkout(client)?;
-    if record_merged(cfg, client)?.iter().any(|d| d == item) {
-        notes.push("it is done".into());
+    if let Some(d) = record_merged(cfg, client)?.iter().find(|d| d.item == item) {
+        notes.push(if d.again { "it is done for this time" } else { "it is done" }.into());
     }
     Ok(notes.join("; "))
 }

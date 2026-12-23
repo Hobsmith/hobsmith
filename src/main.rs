@@ -682,7 +682,7 @@ fn run(cli: &Cli) -> Result<i32> {
             let merged = drive::record_merged(&cfg, &mut client)?;
             for m in &merged {
                 if !cli.json {
-                    println!("done      {m} (its review branch is merged)");
+                    println!("done      {}: {m}", m.item);
                 }
             }
             let (released, refused) = plan::release_approved(&mut client)?;
@@ -690,7 +690,7 @@ fn run(cli: &Cli) -> Result<i32> {
                 drive::commit_model_files(&cfg.root, &mut client, first, rest, &format!("Release approved work items: {}", released.join(", ")))?;
             }
             if cli.json {
-                println!("{}", json!({"shape": SHAPE, "done": merged, "released": released, "not_approved": refused}));
+                println!("{}", json!({"shape": SHAPE, "done": merged.iter().filter(|m| !m.again).map(|m| &m.item).collect::<Vec<_>>(), "done_for_this_time": merged.iter().filter(|m| m.again).map(|m| &m.item).collect::<Vec<_>>(), "released": released, "not_approved": refused}));
             } else {
                 for r in &released {
                     println!("released  {r}");

@@ -251,6 +251,15 @@ impl ModelClient {
         self.cli(&["release", id, "--by", ACTOR])
     }
 
+    /// Log that an item that recurs was done this time, with the commit that did it or a note.
+    pub fn complete(&self, id: &str, commit: Option<&str>, note: Option<&str>) -> Result<()> {
+        let more: Vec<String> = commit.map(|c| format!("evidence.commit={c}")).into_iter().chain(note.map(|n| format!("note={n}"))).collect();
+        let mut args = vec!["set", id, "completion.add", "outcome=done"];
+        args.extend(more.iter().map(String::as_str));
+        args.extend(["--by", ACTOR]);
+        self.cli(&args)
+    }
+
     fn cli(&self, args: &[&str]) -> Result<()> {
         let out = Command::new("syscribe").arg("-m").arg(&self.model).args(args).output()?;
         if !out.status.success() {

@@ -1346,10 +1346,24 @@ pub fn review_pending(root: &Path, item: &str) -> Option<String> {
     (!merged).then_some(branch)
 }
 
+/// An item whose merged result was recorded.
+pub struct Recorded {
+    pub item: String,
+    /// It comes back (`recurs`): this time is done, and the item stays open.
+    pub again: bool,
+}
+
+impl std::fmt::Display for Recorded {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", if self.again { "done for this time (its review branch is merged); it comes back when it is due" } else { "done (its review branch is merged)" })
+    }
+}
+
 /// Mark items done whose review branch the owner has merged: their commit of record is on the
 /// product's current branch. Evidence is that commit. Computed from the repository and model
-/// alone, so it is safe to run at any time.
-pub fn record_merged(cfg: &Config, client: &mut ModelClient) -> Result<Vec<String>> {
+/// alone, so it is safe to run at any time. An item that recurs gets a completion instead, once for
+/// each result: `done` would end its recurrence (PI-SMT-103).
+pub fn record_merged(cfg: &Config, client: &mut ModelClient) -> Result<Vec<Recorded>> {
     let root = &cfg.root;
     let branches = git(root, &["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads/hobsmith/"])?;
     let mut done = Vec::new();
@@ -1373,6 +1387,17 @@ pub fn record_merged(cfg: &Config, client: &mut ModelClient) -> Result<Vec<Strin
         let update = |fields: Value| crate::model::Op { op: "update".into(), r#type: None, parent: None, r#ref: Some(item.into()), fields, doc: None };
         // The evidence the author gave for its criteria stands beside the commit, as far as it is there still.
         let front = client.call("get_element", json!({"ref": item, "detail": true}))?["frontmatter"].take();
+        if front.get("recurs").is_some_and(|r| !r.is_null()) {
+            let names = |e: &Value| e["commit"].as_str().is_some_and(|k| commit.starts_with(k) || k.starts_with(short));
+            let known = |c: &Value| c["evidence"].as_array().is_some_and(|all| all.iter().any(names));
+            if !front["completions"].as_array().is_some_and(|all| all.iter().any(known)) {
+                client.complete(item, Some(short), None)?;
+                client.reload()?;
+                commit_model_files(root, client, item, &[], &format!("{item} done for this time: its review branch is merged ({short})"))?;
+                done.push(Recorded { item: item.to_string(), again: true });
+            }
+            continue;
+        }
         let message = git(root, &["log", "-1", "--format=%B", commit])?;
         let evidence = |given: bool| crate::acceptance::settle(&front, &message, short, root, &cfg.project.product.model, given);
         let ops = |e: Value| [update(json!({"evidence": e})), update(json!({"status": "done"}))];
@@ -1381,7 +1406,7 @@ pub fn record_merged(cfg: &Config, client: &mut ModelClient) -> Result<Vec<Strin
             client.apply_checked(&ops(json!(evidence(false))))?;
         }
         commit_model_files(root, client, item, &[], &format!("{item} done: its review branch is merged ({short})"))?;
-        done.push(item.to_string());
+        done.push(Recorded { item: item.to_string(), again: false });
     }
     Ok(done)
 }
@@ -1588,6 +1613,10 @@ const TASK: &str = "task ";
 fn fingerprint(cfg: &Config, client: &mut ModelClient, item: &str) -> Result<String> {
     let e = client.call("get_element", json!({"ref": item, "detail": true}))?;
     let mut s = format!("{e}\n{:?}\n{}\n", review_pending(&cfg.root, item), crate::walk::Walk::text(cfg, item));
+    // An item that recurs is looked at afresh each day: Syscribe offers it when it is due.
+    if e.pointer("/frontmatter/recurs").is_some_and(|r| !r.is_null()) {
+        s.push_str(&crate::events::today());
+    }
     // Lessons change the skills at every merge; they are no reason to run a stopped item again.
     let config = git(&cfg.root, &["ls-tree", "-r", "HEAD", "hobsmith/"]).unwrap_or_default();
     s.extend(config.lines().filter(|l| !l.contains(crate::skills::DIR)));
@@ -1648,7 +1677,9 @@ fn waiting_json(report: &DriveReport) -> Vec<Value> {
 pub fn world(cfg: &Config) -> String {
     let g = |a: &[&str]| git(&cfg.root, a).unwrap_or_default();
     brief::version(&format!(
-        "{}\n{}\n{}\n{}\n{:?}",
+        "{}\n{}\n{}\n{}\n{}\n{:?}",
+        // An item that recurs becomes due with the day.
+        crate::events::today(),
         g(&["rev-parse", "HEAD"]),
         g(&["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/hobsmith/"]),
         g(&["status", "--porcelain"]),
@@ -1683,7 +1714,8 @@ pub fn stay(load: &dyn Fn() -> Result<Config>, local: &Local, progress: &(dyn Fn
         // A pass that changed something is followed by another; one that did not has nothing to do.
         if world(&cfg) == before {
             let paused = crate::control::halted(&cfg);
-            let now = format!("{paused} {state}");
+            // The day alone is no news.
+            let now = format!("{paused} {state}").replace(&format!(" as of {}", crate::events::today()), "");
             if now != told {
                 progress(if paused { "paused; waiting for `hobsmith resume`" } else { "nothing can start; waiting for a decision or a change" });
                 drive_event(&cfg, "drive_idle", json!({"pid": std::process::id(), "paused": paused, "waiting": state}));
@@ -1740,7 +1772,7 @@ fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&st
             let mut actions = {
                 let _checkout = checkout(&mut client)?;
                 for m in record_merged(cfg, &mut client)? {
-                    progress(&format!("{m}: done (its review branch is merged)"));
+                    progress(&format!("{}: {m}", m.item));
                 }
                 let (released, _) = plan::release_approved(&mut client)?;
                 if let Some((first, rest)) = released.split_first() {

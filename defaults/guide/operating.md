@@ -48,6 +48,19 @@ used up, a question to the owner) goes on from its last result once the reason i
 lists such results as `kept`. If the item's text was changed meanwhile, the author starts from its result with
 the new text. A planning round is not saved: it starts again.
 
+## Work that comes back
+
+Give an item `recurs: monthly` (or `weekly`, `every 6 weeks`, `{ every: P1Y, on: "06-01" }`; `syscribe help due` has all of it), and it is
+done again whenever it is due: "look for newer versions of what we depend on". A drive that stays (`hobsmith drive --stay`) starts it on the day.
+
+- After its result is merged, Hobsmith logs the time under `completions:` with the commit, and the item stays `todo`. It does not set it to
+  `done`: that would end the recurrence, and is how you end it yourself.
+- When the author looked and found nothing to change, that counts as done too, with what it said as the note. No review sees such a time.
+- A time that failed is tried again the next day.
+- `syscribe due` shows what is due and when each was done last.
+
+To run a task of `kinds.toml` at a time of the day or after a merge, use a schedule (see the topic `workflows`).
+
 ## A first run on a product
 
 1. `hobsmith check` is clean.
