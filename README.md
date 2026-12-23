@@ -1,5 +1,7 @@
 # Hobsmith
 
+[![Test](https://github.com/Hobsmith/hobsmith/actions/workflows/test.yml/badge.svg)](https://github.com/Hobsmith/hobsmith/actions/workflows/test.yml)
+
 > Syscribe writes it down. Hobsmith builds it while you sleep.
 
 Hobsmith is a software factory of AI agents that runs on your own machine. It takes work items from a
