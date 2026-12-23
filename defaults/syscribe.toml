@@ -1,0 +1,17 @@
+# Syscribe settings for this model. A person edits this file; agents do not.
+
+[syscribe]
+minVersion = ">=0.66.0"
+
+[agents]
+# Git authors that count as agents in the history check.
+actors = ["claude*", "hobsmith*", "agent-*"]
+# Every change made with a command names who made it.
+require_by = true
+require_before_done = ["evidence", "validate"]
+# Only a person approves requirements. ADRs are accepted by Hobsmith's workflow when their review
+# passed (ADR-SMT-028 §7); to keep that for a person, add `ADR = ["accepted"]` here and reserve
+# `adr.accept` in hobsmith/project.toml.
+human_only_status = { Requirement = ["approved"] }
+# Questions recorded on a PlanningItem are a person's to answer.
+human_only_answers = true

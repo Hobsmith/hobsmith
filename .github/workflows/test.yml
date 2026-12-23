@@ -1,0 +1,33 @@
+name: Test
+
+# Only when a person starts it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The commit of Syscribe that Hobsmith is developed with.
+  SYSCRIBE: df3df8ee
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/syscribe
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ env.SYSCRIBE }}-${{ hashFiles('Cargo.lock') }}
+      - name: Syscribe
+        run: |
+          test -x ~/.cargo/bin/syscribe || cargo install --locked --git https://github.com/sjames/syscribe --rev "$SYSCRIBE" syscribe
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: cargo build --locked
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: syscribe -m model validate

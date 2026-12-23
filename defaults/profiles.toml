@@ -1,0 +1,31 @@
+[containment.local]
+network = ["127.0.0.1:8080"]
+sandbox = "bwrap"
+
+[ecosystem.opencode]
+adapter = "opencode"
+signin = "none"
+# program = "~/.opencode/bin/opencode"   # optional: which program to start (a path, or a name on PATH)
+
+# Set `model` to a model your OpenCode is configured for, for example "llamacpp/qwen4-35b".
+[profile.author]
+ecosystem = "opencode"
+model = ""
+containment = "local"
+context_budget = 120000
+brief_share = 0.1
+attempt_time = "20m"
+silence = "5m"
+attempts = 3
+
+# The reviewer of every result and plan (ADR-SMT-025). Use another model than the author's where
+# you have one: a model reviewing its own kind of output approves too readily.
+[profile.reviewer]
+ecosystem = "opencode"
+model = ""
+containment = "local"
+context_budget = 120000
+brief_share = 0.1
+attempt_time = "20m"
+silence = "5m"
+attempts = 2

@@ -1,0 +1,22 @@
+# A chat with a Telegram bot as a channel. Make a bot with @BotFather, which gives you a token. Hobsmith asks Telegram
+# for what is new, so this machine needs no address that others can reach.
+name = "telegram"
+version = "0.1.0"
+description = "Messages to a Telegram bot, and its answers"
+
+[needs]
+network = ["api.telegram.org:443"]
+secrets = ["TELEGRAM_TOKEN"]
+
+[event.message]
+description = "Somebody wrote to the bot"
+run = "python3 telegram.py"
+every = "15s"
+# Telegram itself says which account wrote; `from` is the account's number, which nobody can choose.
+sender = "proved"
+
+[action.reply]
+description = "Answer in the chat"
+run = "python3 telegram.py"
+input = ["to", "conversation", "answers", "text"]
+approval = "person"

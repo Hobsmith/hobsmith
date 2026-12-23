@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hobsmith</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="product">Hobsmith</h1>
+    <p id="driver" role="status">Connecting…</p>
+  </div>
+  <div class="actions top"><button id="bigger" hidden>Bigger picture</button><button id="pause" hidden></button></div>
+</header>
+<p id="notice" role="alert" hidden></p>
+<main id="main" hidden>
+  <section aria-labelledby="h-needs"><h2 id="h-needs">Needs you</h2><div id="needs"></div></section>
+  <section aria-labelledby="h-now"><h2 id="h-now">Running now</h2><div id="now"></div></section>
+  <section aria-labelledby="h-health" id="s-health" hidden><h2 id="h-health">The product as a whole</h2><ul id="health"></ul></section>
+  <section aria-labelledby="h-next"><h2 id="h-next">Next up</h2><ul id="next"></ul></section>
+  <section aria-labelledby="h-recent"><h2 id="h-recent">Finished lately</h2><ul id="recent"></ul></section>
+</main>
+<form id="login" hidden>
+  <label for="token">Token</label>
+  <input id="token" type="password" autocomplete="off" required>
+  <button>Open</button>
+  <p>It is at the end of the address that <code>hobsmith web</code> prints.</p>
+</form>
+<dialog id="detail"><div class="bar"><strong id="d-title"></strong><button id="d-close">Close</button></div><pre id="d-text"></pre><pre id="d-diff"></pre></dialog>
+<dialog id="tech" aria-labelledby="t-title">
+  <div class="bar"><div><strong id="t-title"></strong><p id="t-state" role="status"></p></div><button id="t-close">Close</button></div>
+  <div id="t-session"></div>
+  <div id="t-graph" tabindex="0" aria-label="The workflow with every decision"></div>
+  <h2>Trace</h2>
+  <div id="t-trace" tabindex="0" aria-label="Every decision that was made"><table><thead><tr><th>time</th><th>step</th><th>try</th><th>decision</th><th>then</th><th>took</th><th>why</th></tr></thead><tbody id="t-rows"></tbody></table></div>
+</dialog>
+<dialog id="road" aria-labelledby="r-title">
+  <div class="bar"><strong id="r-title">The bigger picture</strong><button id="r-close">Close</button></div>
+  <section id="r-outer" hidden><h2 id="r-goal"></h2><div id="r-loop" class="flow"></div>
+    <details><summary>What brings new work</summary><p class="note" id="r-from"></p><ul id="r-feeds"></ul></details></section>
+  <h2>The items</h2>
+  <p class="note">All work items, in the order they can be done. A line leads from an item to what waits for it.</p>
+  <details id="r-past"><summary id="r-count"></summary><ul id="r-done"></ul></details>
+  <div id="r-work" class="flow"></div>
+</dialog>
+<dialog id="live" aria-labelledby="l-title">
+  <div class="bar"><div><strong id="l-title"></strong><p id="l-state" class="id" role="status"></p></div><div class="actions top"><button id="l-tech">Technical view</button><button id="l-close">Close</button></div></div>
+  <details id="l-way" hidden><summary>The way it went</summary><div id="l-flow" class="flow"></div></details>
+  <div id="l-log" tabindex="0" aria-label="What the agents said and did"></div>
+  <div class="bar"><label><input type="checkbox" id="l-tokens"> Show tokens</label><button id="l-end" class="plain" hidden>Go to the newest</button></div>
+</dialog>
+<dialog id="ask"><form method="dialog"><p id="a-text"></p><div class="actions"><button value="no">Cancel</button><button value="yes" class="main" id="a-yes"></button></div></form></dialog>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+[layout]
+version = 1
+
+[product]
+name = "{{name}}"
+model = "model"
+id_prefix = "{{prefix}}"
+
+# How the one Hobsmith process drives items (ADR-SMT-022). Parallel runs also need `[machine]
+# parallel` in ~/.config/hobsmith/local.toml and `parallel` in each profile; all default to 1.
+[drive]
+parallel = 1
+shared = ["model/**"]
+
+# The decisions kept for a person (ADR-SMT-028 §7): "plan.approve" (otherwise a plan the plan review
+# passes is approved) and "adr.accept" (otherwise the ADRs of a reviewed, merged result are
+# accepted). Without this section both are kept.
+[owner]
+reserved = []

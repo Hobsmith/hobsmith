@@ -1,0 +1,24 @@
+# A mailbox made of two folders, to try events and actions without an account: a file in `in/` is a mail that
+# came, and an answer is written to `out/`. A real mail plugin has the same shape.
+name = "folder-mail"
+version = "0.2.0"
+description = "A mailbox made of folders, for trying things out"
+
+# Its programs may read and write the folder that this setting names, and nothing else of yours.
+[needs]
+folders = ["folder"]
+
+# With the event `message` and the action `reply` it is a channel: a task for the messages of all channels hears it.
+# It does not say `sender = "proved"`, as anyone can write any sender into a mail.
+[event.message]
+description = "A file was put into in/"
+run = "python3 mail.py"
+every = "5s"
+
+[action.reply]
+description = "Write an answer to out/"
+run = "python3 mail.py"
+input = ["to", "conversation", "answers", "text"]
+approval = "person"
+# The file is named after the key, so doing it twice writes the same file.
+repeatable = true

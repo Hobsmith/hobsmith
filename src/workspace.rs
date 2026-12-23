@@ -1,0 +1,244 @@
+//! Workspaces, diff scope, command checks and the review branch (ADR-SMT-009, ADR-SMT-010).
+//!
+//! An attempt works in a local clone of the product repository at a pinned commit. Hobsmith, not
+//! the agent, judges the result: it compares the net diff with the kind's paths, runs the
+//! checks, and makes the commit of record on a review branch.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, bail};
+use globset::{Glob, GlobSet, GlobSetBuilder};
+use serde::{Deserialize, Serialize};
+
+use crate::config::{CheckSort, Config, Kind};
+
+/// Hobsmith's own folder inside a workspace: the brief and the result file. Never committed.
+pub const HOBSMITH_DIR: &str = ".hobsmith";
+
+/// What Hobsmith commits or merges is by Hobsmith. Git refuses both, `--no-commit` too, where it knows no name.
+pub fn as_hobsmith(c: &mut Command) -> &mut Command {
+    c.envs([("GIT_AUTHOR_NAME", "Hobsmith"), ("GIT_AUTHOR_EMAIL", "hobsmith@localhost"), ("GIT_COMMITTER_NAME", "Hobsmith"), ("GIT_COMMITTER_EMAIL", "hobsmith@localhost")])
+}
+
+pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    let out = as_hobsmith(&mut Command::new("git")).arg("-C").arg(dir).args(args).output().context("running git")?;
+    if !out.status.success() {
+        bail!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
+}
+
+pub struct Workspace {
+    pub dir: PathBuf,
+    pub base: String,
+}
+
+impl Workspace {
+    /// Clone `repo` into `dir` and check out `base` (a commit or branch of `repo`).
+    pub fn create(repo: &Path, base: &str, dir: &Path) -> Result<Workspace> {
+        if dir.exists() {
+            std::fs::remove_dir_all(dir).with_context(|| format!("clearing {}", dir.display()))?;
+        }
+        let base = git(repo, &["rev-parse", &format!("{base}^{{commit}}")])?;
+        let out = Command::new("git").args(["clone", "--quiet", "--no-hardlinks"]).arg(repo).arg(dir).output()?;
+        if !out.status.success() {
+            bail!("cloning {}: {}", repo.display(), String::from_utf8_lossy(&out.stderr).trim());
+        }
+        git(dir, &["checkout", "--quiet", "--detach", &base])?;
+        std::fs::create_dir_all(dir.join(HOBSMITH_DIR))?;
+        let exclude = dir.join(".git/info/exclude");
+        let mut ex = std::fs::read_to_string(&exclude).unwrap_or_default();
+        ex.push_str(&format!("\n/{HOBSMITH_DIR}/\n"));
+        std::fs::write(&exclude, ex)?;
+        Ok(Workspace { dir: dir.to_path_buf(), base })
+    }
+
+    /// Every path the attempt changed, added or removed, relative to the base: the net diff,
+    /// whatever the agent did or did not commit.
+    pub fn changed_paths(&self) -> Result<Vec<String>> {
+        git(&self.dir, &["add", "--all"])?;
+        let names = git(&self.dir, &["diff", "--cached", "--name-only", "--no-renames", &self.base])?;
+        Ok(names.lines().filter(|l| !l.is_empty()).map(str::to_string).collect())
+    }
+
+    /// Make the commit of record (ADR-SMT-009) on top of the base, whatever the agent committed.
+    pub fn commit(&self, message: &str) -> Result<String> {
+        git(&self.dir, &["add", "--all"])?;
+        let tree = git(&self.dir, &["write-tree"])?;
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.dir)
+            .args(["commit-tree", &tree, "-p", &self.base, "-m", message])
+            .env("GIT_AUTHOR_NAME", "Hobsmith")
+            .env("GIT_AUTHOR_EMAIL", "hobsmith@localhost")
+            .env("GIT_COMMITTER_NAME", "Hobsmith")
+            .env("GIT_COMMITTER_EMAIL", "hobsmith@localhost")
+            .output()?;
+        if !out.status.success() {
+            bail!("commit-tree: {}", String::from_utf8_lossy(&out.stderr).trim());
+        }
+        let commit = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        git(&self.dir, &["checkout", "--quiet", "--detach", &commit])?;
+        Ok(commit)
+    }
+
+    /// Put `commit` on `branch` in the product repository, replacing an earlier attempt's branch.
+    pub fn publish(&self, repo: &Path, commit: &str, branch: &str) -> Result<()> {
+        git(&self.dir, &["push", "--quiet", "--force", &repo.display().to_string(), &format!("{commit}:refs/heads/{branch}")])?;
+        Ok(())
+    }
+}
+
+fn globset(patterns: &[String]) -> Result<GlobSet> {
+    let mut b = GlobSetBuilder::new();
+    for p in patterns {
+        b.add(Glob::new(p)?);
+    }
+    Ok(b.build()?)
+}
+
+/// A path outside the kind's scope.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ScopeBreach {
+    pub path: String,
+    pub reason: String,
+}
+
+/// Compare changed paths with the kind's writable and protected paths (REQ-SMT-028).
+pub fn scope_breaches(kind: &Kind, changed: &[String]) -> Result<Vec<ScopeBreach>> {
+    let writable = globset(&kind.writable)?;
+    let protected = globset(&kind.protected)?;
+    Ok(changed
+        .iter()
+        .filter_map(|p| {
+            if protected.is_match(p) {
+                Some(ScopeBreach { path: p.clone(), reason: "protected".into() })
+            } else if !writable.is_match(p) {
+                Some(ScopeBreach { path: p.clone(), reason: "not writable for this kind".into() })
+            } else {
+                None
+            }
+        })
+        .collect())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CheckRun {
+    pub check: String,
+    /// `pass`, `fail`, `skipped` (no changed path in its component) or `failing_at_base`
+    /// (it failed on the base too, so the result cannot be blamed for it).
+    pub verdict: String,
+    pub runs: u32,
+    /// The tail of the output of the last run.
+    pub output: String,
+}
+
+pub fn run_command(dir: &Path, run: &str) -> Result<(bool, String)> {
+    run_command_with(dir, run, &[])
+}
+
+/// Run a command with extra environment variables, such as `HOBSMITH_EVENT` for a workflow node.
+pub fn run_command_with(dir: &Path, run: &str, env: &[(&str, String)]) -> Result<(bool, String)> {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c").arg(run).current_dir(dir);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let out = cmd.output().with_context(|| format!("running `{run}`"))?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    let tail: String = text.lines().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+    Ok((out.status.success(), tail))
+}
+
+/// Run the kind's command checks on the workspace as it stands. A check is run only when its
+/// component has a changed path (a check with no component always runs). A failed check is
+/// re-run once (REQ-SMT-035); if it still fails, it is run on the base in a scratch clone to
+/// tell a failure the result caused from one it inherited.
+/// Run the named command checks on the workspace, each twice before it counts as failing, and
+/// once at the base to tell a failure of the change from one that was there before.
+pub fn run_named_checks(cfg: &Config, names: &[String], ws: &Workspace, changed: &[String], scratch: &Path) -> Result<Vec<CheckRun>> {
+    let mut out = Vec::new();
+    for name in names {
+        let check = &cfg.components.check[name];
+        if check.sort != CheckSort::Command {
+            continue;
+        }
+        if let Some(comp) = &check.component {
+            let paths = globset(&cfg.components.component[comp].paths)?;
+            if !changed.iter().any(|p| paths.is_match(p)) {
+                out.push(CheckRun { check: name.clone(), verdict: "skipped".into(), runs: 0, output: format!("no changed path in component {comp}") });
+                continue;
+            }
+        }
+        let run = check.run.as_deref().unwrap_or("false");
+        let (mut ok, mut output) = run_command(&ws.dir, run)?;
+        let mut runs = 1;
+        if !ok {
+            (ok, output) = run_command(&ws.dir, run)?;
+            runs = 2;
+        }
+        let verdict = if ok {
+            "pass"
+        } else {
+            let base = Workspace::create(&ws.dir, &ws.base, &scratch.join(format!("base-{name}")))?;
+            let (base_ok, _) = run_command(&base.dir, run)?;
+            let _ = std::fs::remove_dir_all(&base.dir);
+            if base_ok { "fail" } else { "failing_at_base" }
+        };
+        out.push(CheckRun { check: name.clone(), verdict: verdict.into(), runs, output });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind(writable: &[&str], protected: &[&str]) -> Kind {
+        let w: Vec<String> = writable.iter().map(|s| format!("\"{s}\"")).collect();
+        let p: Vec<String> = protected.iter().map(|s| format!("\"{s}\"")).collect();
+        toml::from_str(&format!("writable = [{}]\nprotected = [{}]\nplanner = \"x\"", w.join(","), p.join(","))).unwrap()
+    }
+
+    #[test]
+    fn scope() {
+        let k = kind(&["model/**"], &["model/Hobsmith/**"]);
+        let b = scope_breaches(&k, &["model/a.md".into(), "model/Hobsmith/x.md".into(), "src/x.rs".into()]).unwrap();
+        assert_eq!(b, vec![
+            ScopeBreach { path: "model/Hobsmith/x.md".into(), reason: "protected".into() },
+            ScopeBreach { path: "src/x.rs".into(), reason: "not writable for this kind".into() },
+        ]);
+    }
+
+    fn repo() -> tempfile::TempDir {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        for a in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@t"]] {
+            git(d, a).unwrap();
+        }
+        std::fs::write(d.join("a.txt"), "a\n").unwrap();
+        git(d, &["add", "."]).unwrap();
+        git(d, &["commit", "-qm", "base"]).unwrap();
+        t
+    }
+
+    #[test]
+    fn net_diff_commit_of_record_and_review_branch() {
+        let r = repo();
+        let w = tempfile::tempdir().unwrap();
+        let ws = Workspace::create(r.path(), "main", &w.path().join("ws")).unwrap();
+        std::fs::write(ws.dir.join("b.txt"), "b\n").unwrap();
+        std::fs::remove_file(ws.dir.join("a.txt")).unwrap();
+        std::fs::write(ws.dir.join(HOBSMITH_DIR).join("result.json"), "{}").unwrap();
+        // The agent committing on its own does not hide anything from the net diff.
+        git(&ws.dir, &["-c", "user.name=a", "-c", "user.email=a@a", "commit", "-qam", "agent"]).unwrap();
+        assert_eq!(ws.changed_paths().unwrap(), vec!["a.txt", "b.txt"]);
+        let c = ws.commit("PI-X-001: result").unwrap();
+        assert_eq!(git(&ws.dir, &["log", "-1", "--format=%an %P", &c]).unwrap(), format!("Hobsmith {}", ws.base));
+        ws.publish(r.path(), &c, "hobsmith/PI-X-001").unwrap();
+        assert_eq!(git(r.path(), &["rev-parse", "hobsmith/PI-X-001"]).unwrap(), c);
+        assert_eq!(git(r.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap(), "main");
+    }
+}

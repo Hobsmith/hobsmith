@@ -1,0 +1,232 @@
+# A goal is planned (ADR-SMT-028 §6): the planner proposes items, a refused proposal goes back to it
+# with the reasons, another profile reviews it (ADR-SMT-025), and the plan is written approved by the
+# workflow. When the review and the planner cannot agree an arbiter decides once. To keep the approval
+# for a person, send `pass` and `accept` to `ask` instead of `approve`, or reserve `plan.approve`
+# in project.toml.
+[kind.goal]
+planner = "author"
+template = "templates/plan.md"
+
+# Work nobody asked for (ADR-SMT-035). The scout is an agent that looks, after every so many finished
+# items, for what the plan misses; what it proposes is reviewed like a plan. Costs a session each time.
+# [kind.goal.scout]
+# every = 10
+# max_items = 3
+# template = "templates/scout.md"
+
+# A gap rule needs no agent to find work: before a goal is planned, what the query finds becomes work items.
+# [gap.untested-requirement]
+# query = "requirement-without-testcase"
+# write = { kind = "model-work" }
+
+# Work by the clock, by a staying drive (ADR-SMT-036). For more than one step, or an agent, define a `[task]`:
+# see `hobsmith guide files`.
+# [schedule.all-tests]
+# cron = "0 2 * * *"      # minute hour day-of-month month day-of-week
+# command = "make test"
+# on_fail = { kind = "model-work", priority = "urgent" }
+
+[kind.goal.workflow]
+start = "plan"
+
+[kind.goal.workflow.node.plan]
+role = "planner"
+profile = "author"
+template = "templates/plan.md"
+on = { proposed = "review", invalid = "plan", blocked = "stuck" }
+# Room for the rounds of the review below and for proposals that Hobsmith's own checks refuse, so that the arbiter has its turn.
+limit = { visits = 7, on = "stuck" }
+
+[kind.goal.workflow.node.review]
+role = "reviewer"
+profile = "reviewer"
+template = "templates/review-plan.md"
+changes = false
+on = { pass = "approve", revise = "plan", owner = "ask" }
+limit = { visits = 2, on = "arbiter" }
+
+[kind.goal.workflow.node.arbiter]
+role = "arbiter"
+profile = "reviewer"
+template = "templates/plan-arbiter.md"
+changes = false
+verdicts = ["accept", "drop"]
+on = { accept = "approve", drop = "stuck", owner = "ask" }
+
+[kind.goal.workflow.node.approve]
+action = "hobsmith:approve-plan"
+
+# The plan is written and its approval waits for the owner.
+[kind.goal.workflow.node.ask]
+action = "hobsmith:propose-plan"
+
+[kind.goal.workflow.node.stuck]
+action = "hobsmith:pause"
+
+[kind.model-work]
+description = "Write proposed decisions, requirements, architecture elements, test cases or plan items into the model"
+writable = ["model/**"]
+protected = ["model/.syscribe.toml", "model/Hobsmith/**", "hobsmith/**"]
+
+# The workflow of the kind (ADR-SMT-028): nodes joined by the verdicts they give. Hobsmith walks
+# it and decides nothing itself. `hobsmith check` checks it; `hobsmith graph model-work` prints it.
+[kind.model-work.workflow]
+start = "author"
+
+# The author does the work. After 4 visits without reaching the end, the item is failing.
+[kind.model-work.workflow.node.author]
+role = "author"
+profile = "author"
+template = "templates/model-work.md"
+on = { done = "gate", failed = "author", breach = "restart", unchanged = "arbiter", nothing = "end", blocked = "person", ask = "person" }
+limit = { visits = 4, on = "failing" }
+
+[kind.model-work.workflow.node.restart]
+action = "hobsmith:restart"
+on = { done = "author" }
+
+# Command checks; a failure goes back to the author, who continues from its files.
+[kind.model-work.workflow.node.gate]
+all = ["model-valid", "known-mistakes"]
+on = { pass = "review", fail = "author" }
+
+# Another profile judges the result (ADR-SMT-025); after 3 reviews an arbiter decides.
+[kind.model-work.workflow.node.review]
+role = "reviewer"
+profile = "reviewer"
+template = "templates/review.md"
+changes = false
+on = { pass = "land", revise = "author", owner = "hold" }
+limit = { visits = 3, on = "arbiter" }
+
+# An item that keeps failing (ADR-SMT-026): a script decides the clear case, an agent the rest.
+[kind.model-work.workflow.node.failing]
+command = "failure-rules"
+on = { go_on = "end", defer = "split" }
+
+[kind.model-work.workflow.node.split]
+role = "planner"
+profile = "reviewer"
+template = "templates/split.md"
+changes = false
+verdicts = ["split", "change", "drop"]
+on = { split = "replan", change = "rewrite", drop = "drop", owner = "person" }
+
+[kind.model-work.workflow.node.replan]
+action = "hobsmith:replan"
+
+[kind.model-work.workflow.node.rewrite]
+action = "hobsmith:rewrite"
+on = { done = "end" }
+
+[kind.model-work.workflow.node.drop]
+action = "hobsmith:drop"
+
+# A result that passed is merged into the product's branch (ADR-SMT-028 §7: a local merge needs no
+# person). When the review passed, its open findings become a follow-up item, and the ADRs it
+# proposed are accepted unless `[owner] reserved` keeps that for a person. A result that does not
+# merge cleanly is held on its branch.
+[kind.model-work.workflow.node.land]
+action = "hobsmith:merge"
+
+# What the reviewer hands to a person is held on its branch.
+[kind.model-work.workflow.node.hold]
+action = "hobsmith:hold"
+
+# The author and the reviewer disagree: one more judge, with all the rounds in front of it, accepts
+# the result (it is merged, and the open findings become a follow-up item), or narrows, splits or
+# drops the item. Give it a stronger profile than the reviewer's if there is one. Nothing here loops
+# back, so the arbiter is asked once; only its `owner` verdict waits for a person. An author that
+# leaves its result unchanged after a review also comes here.
+[kind.model-work.workflow.node.arbiter]
+role = "arbiter"
+profile = "reviewer"
+template = "templates/arbiter.md"
+changes = false
+verdicts = ["accept", "split", "change", "drop"]
+on = { accept = "land", split = "replan", change = "rewrite", drop = "drop", owner = "hold" }
+
+[kind.model-work.workflow.node.end]
+action = "hobsmith:pause"
+
+# A script against a mistake that reviews found in several results (ADR-SMT-042). Hobsmith proves it on the versions that
+# had the mistake. All work has to pass it from then on, so the owner decides on it: `hold`. With `hobsmith:merge` in `land`
+# it needs nobody.
+[kind.known-mistake]
+description = "Write a script that finds a mistake which reviews found more than once"
+writable = ["hobsmith/checks/known-mistakes/**"]
+
+[kind.known-mistake.workflow]
+start = "author"
+
+[kind.known-mistake.workflow.node.author]
+role = "author"
+profile = "author"
+template = "templates/check.md"
+on = { done = "gate", failed = "author", breach = "restart", unchanged = "hold", nothing = "end", blocked = "person", ask = "person" }
+limit = { visits = 4, on = "drop" }
+
+[kind.known-mistake.workflow.node.restart]
+action = "hobsmith:restart"
+on = { done = "author" }
+
+[kind.known-mistake.workflow.node.gate]
+all = ["known-mistakes"]
+on = { pass = "proof", fail = "author" }
+
+[kind.known-mistake.workflow.node.proof]
+action = "hobsmith:prove"
+on = { pass = "review", fail = "author" }
+
+[kind.known-mistake.workflow.node.review]
+role = "reviewer"
+profile = "reviewer"
+template = "templates/review.md"
+changes = false
+on = { pass = "land", revise = "author", owner = "hold" }
+limit = { visits = 3, on = "hold" }
+
+[kind.known-mistake.workflow.node.land]
+action = "hobsmith:hold"
+
+[kind.known-mistake.workflow.node.hold]
+action = "hobsmith:hold"
+
+[kind.known-mistake.workflow.node.drop]
+action = "hobsmith:drop"
+
+[kind.known-mistake.workflow.node.end]
+action = "hobsmith:pause"
+
+# Looks for such a mistake in what the reviews found. `hobsmith task learn-from-reviews` starts it; give it a schedule when
+# there are some reviews to learn from:
+#
+#   [schedule.learn-from-reviews]
+#   cron = "0 7 * * *"
+#   task = "learn-from-reviews"
+[task.learn-from-reviews]
+description = "Find a mistake that came back, and have a script written that finds it before a review does."
+
+[task.learn-from-reviews.workflow]
+start = "collect"
+
+[task.learn-from-reviews.workflow.node.collect]
+action = "hobsmith:findings"
+on = { done = "look" }
+
+[task.learn-from-reviews.workflow.node.look]
+role = "analyst"
+profile = "reviewer"
+template = "templates/repeated.md"
+changes = false
+verdicts = ["found", "nothing"]
+on = { found = "write" }
+limit = { visits = 2, on = "enough" }
+
+[task.learn-from-reviews.workflow.node.write]
+action = "hobsmith:write-check"
+write = { kind = "known-mistake" }
+on = { refused = "look" }
+
+[task.learn-from-reviews.workflow.node.enough]
+action = "hobsmith:notify"
