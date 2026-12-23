@@ -616,7 +616,8 @@ silence = "10m"
 attempts = 3
 ```
 
-With `sandbox = "none"` Copilot gets every tool; `"bwrap"` is refused for it. If its containment's `network` names
+With `sandbox = "none"` Claude Code gets a shell besides its file tools, for a role that has to run something, such as a designer who looks at pages;
+it can then do whatever you can do here. With `sandbox = "none"` Copilot gets every tool; `"bwrap"` is refused for it. If its containment's `network` names
 one `host:port`, it uses the OpenAI-compatible model server there, offline and without a GitHub account; `model` is
 then that server's name for the model. When its rate or quota limit is reached, the drive waits and tries again.
 

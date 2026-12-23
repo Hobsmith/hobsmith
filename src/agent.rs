@@ -304,7 +304,8 @@ pub fn version_of(program: &str) -> Option<String> {
 
 /// Claude Code, in its restricted mode: no tool that runs commands or code, no web access,
 /// file tools confined to the workspace, user settings ignored, and Syscribe offered read-only
-/// as its only extra tool (PI-SMT-003 trial).
+/// as its only extra tool (PI-SMT-003 trial). With `sandbox = "none"` it has a shell as well, and with
+/// it can do whatever the owner can do on this machine (PI-SMT-104).
 pub struct ClaudeCode;
 
 /// The built-in tools a restricted Claude Code step gets.
@@ -315,17 +316,19 @@ impl ClaudeCode {
         // The server watches the model so the agent sees its own edits; it never writes.
         let mcp = serde_json::json!({"mcpServers": {"syscribe": {"command": "syscribe", "args": ["-m", req.model_dir, "mcp", "--read-only"]}}});
         let settings = serde_json::json!({"permissions": {"deny": Self::deny_rules(&req.read_only_dirs)}});
+        let shell = req.sandbox == "none";
+        let tools = if shell { format!("{CLAUDE_TOOLS},Bash") } else { CLAUDE_TOOLS.to_string() };
         let mut c = Command::new(req.program.clone().unwrap_or_else(|| PathBuf::from("claude")));
         c.current_dir(&req.workdir).env("PWD", &req.workdir).args([
             "-p",
             "--restricted",
             "--tools",
-            CLAUDE_TOOLS,
+            &tools,
             "--strict-mcp-config",
             "--mcp-config",
             &mcp.to_string(),
             "--allowedTools",
-            "mcp__syscribe",
+            if shell { "mcp__syscribe,Bash" } else { "mcp__syscribe" },
             "--permission-mode",
             "acceptEdits",
             "--output-format",
@@ -1170,6 +1173,13 @@ mod tests {
         assert_eq!(u[3].value, Some(8620.0));
         assert_eq!(u[5].value, Some(2.0));
         assert!(OpenCode::usage(&[]).iter().all(|x| x.value.is_none()));
+    }
+
+    #[test]
+    fn claude_has_a_shell_only_when_nothing_confines_it() {
+        let args = |sandbox: &str| ClaudeCode::command(&copilot_request(sandbox, None)).get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+        assert!(!args("ecosystem").contains("Bash") && !args("bwrap").contains("Bash"));
+        assert!(args("none").contains(&format!("--tools {CLAUDE_TOOLS},Bash")) && args("none").contains("mcp__syscribe,Bash") && args("none").contains("--restricted"));
     }
 
     #[test]
