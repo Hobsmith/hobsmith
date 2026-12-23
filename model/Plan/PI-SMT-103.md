@@ -14,7 +14,7 @@ acceptance:
   - id: A3
     text: "A drive that stays awake notices that an item has become due"
 evidence:
-  - commit: 0ffb44008cee
+  - commit: dbef325438c4
     criterion: [A1, A2, A3]
   - path: repo:tests/drive.rs
     criterion: [A1, A2]
