@@ -125,12 +125,14 @@ Filed as https://github.com/sjames/syscribe/issues/627.
 
 - **Need.** A missing mandatory reference or sub-container, and one too many, are not reported under `isComplete` (ADR-EX-007, gap 1).
 - **The first product.** Its configurator checks both.
+- **Done.** On main since 23 December 2026, for 0.67.0: `isComplete` counts references, parts and too many of them.
 
 ## 13. A range needs both ends (main df3df8ee; a request)
 
 Filed as https://github.com/sjames/syscribe/issues/628.
 
 - **Need.** ADR-EX-122 writes `Any` into the name of a type with an open side and no range, so nothing checks the other side.
+- **Done.** On main since 23 December 2026, for 0.67.0: `*` is an open end, as in `[0, *)`.
 
 ## 14. No way to ask for a field's support (main df3df8ee; a request)
 
@@ -140,6 +142,7 @@ Filed as https://github.com/sjames/syscribe/issues/629.
 - **Sysmith.** `tools::check_required` looks for the fields in `syscribe template PlanningItem` until then.
 
 Not filed: a value that a tool computes. `isDerived: true` on the entry exempts it from W685 already.
+- **Done.** On main since 23 December 2026, for 0.67.0: `syscribe capabilities` and `[syscribe] requires`; the branch `syscribe-0.67` asks for the version instead of looking.
 
 ## 15. A scenario cannot say that an action ran (main df3df8ee; a request)
 
@@ -148,3 +151,4 @@ Filed as https://github.com/sjames/syscribe/issues/635.
 - **Need.** The first machine of the first product had 20 passing scenarios and every transition reached, and did not repeat a request
   after a timeout. `mutate` shows the missing assertion; no step can make it.
 - **The first product.** Counts the requests in a variable of the machine where that is the point (PI-EX-950).
+- **Done.** On main since 23 December 2026, for 0.67.0: `Then action <A> ran`, `did not run`, `ran <n> times`.
