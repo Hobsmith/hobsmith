@@ -15,7 +15,7 @@ machine-readable output.
 | `hobsmith accept <item>` | merge a result that waits on its branch, and mark the item done |
 | `hobsmith send-back <item> "<notes>"` | give a waiting result back to its author with your notes |
 | `hobsmith priority <item> <level>` | `low`, `medium`, `high`, or `urgent` (a running item makes way after its current step) |
-| `hobsmith web` | a page in the browser to follow the work and the agents, answer, accept, send back, set priorities and pause |
+| `hobsmith web` | a page in the browser to follow the work and the agents, answer, accept, send back, set priorities and pause. The hob at its top asks when something needs you, works, winks when an item has passed, and sleeps |
 | `hobsmith pause`, `resume`, `stop` | let running items finish their current step, then wait, go on, or end the drive. `stop --now` cuts the step short |
 | `hobsmith run <item>` | drive one item until it passes, is blocked or runs out of attempts. It leaves a passed result on the branch `hobsmith/<id>` and does not merge |
 | `hobsmith plan <goal>` | run one planning round for a goal |

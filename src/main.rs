@@ -287,7 +287,7 @@ fn next_actions(cfg: &Config) -> Result<serde_json::Value> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     // A command that only prints ends quietly when its reader does (`hobsmith log X | head`).
-    if matches!(cli.cmd, Cmd::Log { .. } | Cmd::History { .. } | Cmd::Guide { .. } | Cmd::Next | Cmd::Status { alarm: false, .. }) {
+    if matches!(cli.cmd, Cmd::Log { .. } | Cmd::History { .. } | Cmd::Guide { .. } | Cmd::Next | Cmd::Approvals | Cmd::Check | Cmd::Plugins | Cmd::Status { alarm: false, .. }) {
         // SAFETY: before any thread is started.
         unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     }

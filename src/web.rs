@@ -18,6 +18,7 @@ use crate::workspace::git;
 const PAGE: &str = include_str!("../defaults/web/index.html");
 const SCRIPT: &str = include_str!("../defaults/web/app.js");
 const STYLE: &str = include_str!("../defaults/web/app.css");
+const HOB: &str = include_str!("../defaults/web/hob.svg");
 
 /// The header that carries the token. A page of another site cannot set it without asking, and is not
 /// answered when it asks.
@@ -71,7 +72,7 @@ fn respond(mut s: &TcpStream, status: &str, kind: &str, body: &[u8]) -> Result<(
     write!(
         s,
         "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
-         Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",
+         Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",
         body.len()
     )?;
     s.write_all(body)?;
@@ -311,6 +312,7 @@ fn handle(cfg: &Config, stream: TcpStream, addr: &SocketAddr, name: Option<&str>
         ("GET", "/") => return respond(&stream, "200 OK", "text/html; charset=utf-8", PAGE.as_bytes()),
         ("GET", "/app.js") => return respond(&stream, "200 OK", "text/javascript; charset=utf-8", SCRIPT.as_bytes()),
         ("GET", "/app.css") => return respond(&stream, "200 OK", "text/css; charset=utf-8", STYLE.as_bytes()),
+        ("GET", "/hob.svg") => return respond(&stream, "200 OK", "image/svg+xml", HOB.as_bytes()),
         _ => {}
     }
     if !same(&req.token, token) {

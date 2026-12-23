@@ -50,6 +50,7 @@ function showLogin() {
   $("pause").hidden = true;
   $("bigger").hidden = true;
   $("driver").textContent = "Not signed in";
+  $("hob").dataset.mood = "asleep";
 }
 
 function confirmed(text, yes) {
@@ -607,7 +608,23 @@ function fill(id, list, empty) {
   $(id).replaceChildren(...(list.length ? list : [el($(id).tagName === "UL" ? "li" : "p", "empty", empty)]));
 }
 
+// The hob: it asks when something needs you, winks for a while when an item has passed, is up while there is work, and else sleeps.
+const WINK = 60000;
+let passed = null, winks = 0;
+function mood(s) {
+  const now = s.recent.filter((r) => r.outcome.outcome === "passed").map((r) => r.item);
+  if (passed && now.some((r) => !passed.includes(r))) { winks = Date.now() + WINK; setTimeout(() => last && hob(JSON.parse(last)), WINK + 100); }
+  passed = now;
+  hob(s);
+}
+function hob(s) {
+  const asks = s.held.length + s.questions.length + (s.deeds || []).length;
+  const works = s.driver && s.mode !== "pause" && s.running.length + s.tasks.length;
+  $("hob").dataset.mood = asks ? "asks" : Date.now() < winks ? "passed" : works ? "awake" : "asleep";
+}
+
 function draw(s) {
+  mood(s);
   $("product").textContent = s.product;
   document.title = (s.questions.length + s.held.length ? "(" + (s.questions.length + s.held.length) + ") " : "") + s.product + " · Hobsmith";
   const busy = s.running.length ? "Working on " + s.running.length + (s.running.length === 1 ? " item" : " items") : "Nothing is running";
@@ -639,6 +656,8 @@ async function refresh() {
   } catch (e) {
     if ($("login").hidden === false) return;
     $("driver").textContent = "No connection to Hobsmith; trying again";
+    $("hob").dataset.mood = "asleep";
+    last = "";
   }
   timer = setTimeout(refresh, document.hidden ? 30000 : 4000);
 }

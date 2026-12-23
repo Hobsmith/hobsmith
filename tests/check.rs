@@ -58,3 +58,17 @@ fn the_page_goes_on_when_nobody_reads_what_it_prints() {
     let _ = web.wait();
     assert_eq!(over, None, "the page ended by itself");
 }
+
+#[test]
+fn a_reader_who_has_enough_is_no_crash() {
+    let t = tempfile::tempdir().unwrap();
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
+    let run = |args: &[&str], out: std::process::Stdio| Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).stdout(out).stderr(std::process::Stdio::piped()).spawn().unwrap().wait_with_output().unwrap();
+    assert!(run(&["init", "--name", "Demo", "--prefix", "DM"], std::process::Stdio::null()).status.success());
+    for args in [&["guide", "all"][..], &["check"]] {
+        let (nobody, out) = std::io::pipe().unwrap();
+        drop(nobody);
+        let o = run(args, out.into());
+        assert!(o.stderr.is_empty(), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+    }
+}
