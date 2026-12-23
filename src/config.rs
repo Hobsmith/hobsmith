@@ -707,6 +707,8 @@ impl Config {
     /// What is allowed but probably unwise: a review by the same model as the author's.
     pub fn warnings(&self) -> Vec<Problem> {
         let mut out = Vec::new();
+        // The steps that judge with the author's model: one line for each model, however many they are.
+        let mut same: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for item in crate::priority::misplaced(&crate::gaps::elements(&self.model_dir())) {
             out.push(Problem { file: item.clone(), message: format!("keeps its priority in the `Hobsmith::WorkItem` metadata, where it counts for nothing now; set it with `hobsmith priority {item} <level>`") });
         }
@@ -723,20 +725,25 @@ impl Config {
                     if n.changes == Some(false)
                         && let Some(rp) = n.profile.as_deref().and_then(|p| self.profiles.profile.get(p))
                         && rp.model == ap.model
+                        && !rp.model.trim().is_empty()
                     {
-                        out.push(Problem { file: "hobsmith/kinds.toml".into(), message: format!("kind `{name}`: workflow node `{node}` judges with the author's model `{}`; another model judges more independently (ADR-SMT-025)", rp.model) });
+                        same.entry(&rp.model).or_default().push(format!("{name}.{node}"));
                     }
                 }
             }
             if let (Some(r), Some(a)) = (k.review_step(), k.author_profile())
                 && let (Some(rp), Some(ap)) = (self.profiles.profile.get(&r.profile), self.profiles.profile.get(a))
                 && rp.model == ap.model
+                && !rp.model.trim().is_empty()
             {
                 out.push(Problem { file: "hobsmith/kinds.toml".into(), message: format!("kind `{name}`: the reviewer and the author use the same model `{}`; another model judges more independently (ADR-SMT-025)", rp.model) });
             }
         }
         for m in self.stale_skills() {
             out.push(Problem { file: "hobsmith/skills".into(), message: m });
+        }
+        for (model, steps) in same {
+            out.push(Problem { file: "hobsmith/kinds.toml".into(), message: format!("the author's own model `{model}` also judges the results, in {}; it works, and another model judges more independently (ADR-SMT-025)", steps.join(", ")) });
         }
         out
     }

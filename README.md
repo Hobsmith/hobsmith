@@ -17,8 +17,9 @@ A *hob* is a household spirit of English folklore that does the work at night.
 
 ## Install
 
-You need Linux, git 2.40 or newer, a current Rust, and one of the agents. Hobsmith needs a newer Syscribe than the last release, so
-both are built from their source:
+You need Linux, git 2.40 or newer, a current [Rust](https://rustup.rs) with a C compiler (`sudo apt install build-essential` on
+Ubuntu), and one of the agents, set up with a model. Hobsmith needs a newer Syscribe than the last release, so both are built from
+their source; that takes some minutes:
 
 ```sh
 cargo install --locked --git https://github.com/sjames/syscribe --rev df3df8ee syscribe
@@ -35,9 +36,52 @@ hobsmith guide setup                    # what to set, step by step; written so 
 hobsmith check                          # says what is still missing: the models in hobsmith/profiles.toml, first of all
 ```
 
-Then write a work item in `model/Plan`, commit, and let it run:
+In `hobsmith/profiles.toml` you name your agent, its models and how it is confined. Go on when `hobsmith check` says "configuration ok".
+
+Then say what you want, and what is to be done for it. A requirement:
 
 ```sh
+cat > model/Requirements/REQ-DM-001.md <<'END'
+---
+type: Requirement
+id: REQ-DM-001
+name: "Counting a text file"
+status: draft
+reqDomain: software
+---
+
+The program shall count the lines, the words and the characters of a text file.
+END
+```
+
+And a work item:
+
+```sh
+cat > model/Plan/PI-DM-001.md <<'END'
+---
+type: PlanningItem
+id: PI-DM-001
+name: "Say exactly what is counted"
+status: todo
+itemType: task
+achieves: [REQ-DM-001]
+acceptance:
+  - id: A1
+    text: "Requirements say what is printed, what a word is, and what happens when the file does not exist"
+metadata:
+  - type: Hobsmith::WorkItem
+    kind: model-work
+---
+
+Break REQ-DM-001 down into three or four requirements that can be tested.
+END
+```
+
+A new project has the kind `model-work`, for work on the model itself; for code, you add a kind with your build and your tests
+(`hobsmith guide setup`, step 3). Now commit, and let it run:
+
+```sh
+git add -A && git commit -m "Begin"
 hobsmith drive     # works until everything is done or waits for you
 hobsmith status    # what runs, and what needs you
 hobsmith web       # the same as a page on your machine, where you answer and decide

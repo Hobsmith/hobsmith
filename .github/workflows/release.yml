@@ -1,0 +1,46 @@
+name: Release
+
+# A tag `v1.2.3` builds the program and puts it into a draft of a release; a person reads the draft and publishes it.
+# Started by hand, it only builds, and leaves the files with the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # for the draft
+    env:
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version of Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: sudo apt-get update -q && sudo apt-get install -y -q musl-tools
+      - run: rustup target add "$TARGET"
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Pack
+        run: |
+          name="hobsmith-$TARGET"
+          mkdir -p out "$name"
+          cp "target/$TARGET/release/hobsmith" LICENSE README.md "$name"
+          strip "$name/hobsmith"
+          "$name/hobsmith" --version
+          tar czf "out/$name.tar.gz" "$name"
+          cd out && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hobsmith
+          path: out
+      - name: Draft
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "Hobsmith ${GITHUB_REF_NAME#v}" --notes-file notes/release.md

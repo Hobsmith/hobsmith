@@ -15,6 +15,26 @@ fn a_sandbox_that_does_not_work_here_is_said_before_the_first_run() {
     let p = t.path().join("hobsmith/profiles.toml");
     std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace("sandbox = \"bwrap\"", "sandbox = \"none\"")).unwrap();
     assert!(!said(&run(&["check"])));
+    // An agent that is not here is named; one line tells of the common model; a repository without a commit is said to be one.
+    let set = |a: &str, b: &str| std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace(a, b)).unwrap();
+    set("model = \"\"", "model = \"fake/model\"");
+    let bare = |args: &[&str]| {
+        let git = String::from_utf8(Command::new("sh").args(["-c", "command -v git; command -v syscribe"]).output().unwrap().stdout).unwrap();
+        let bin = t.path().join("bin");
+        let _ = std::fs::create_dir(&bin);
+        for f in git.lines() {
+            let _ = std::os::unix::fs::symlink(f, bin.join(std::path::Path::new(f).file_name().unwrap()));
+        }
+        let mut c = Command::new(env!("CARGO_BIN_EXE_hobsmith"));
+        c.args(args).current_dir(t.path()).env("PATH", &bin).env("HOME", t.path()).env("XDG_STATE_HOME", t.path().join("state")).env_remove("HOBSMITH_AGENT");
+        let o = c.output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    };
+    let o = bare(&["check"]);
+    assert!(o.contains("the agent opencode is not here: no program `opencode`") && !o.contains("configuration ok"), "{o}");
+    assert_eq!(o.matches("fake/model").count(), 1, "{o}");
+    let o = bare(&["drive"]);
+    assert!(o.contains("has no commit yet"), "{o}");
 }
 
 #[test]

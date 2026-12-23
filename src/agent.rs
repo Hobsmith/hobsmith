@@ -160,7 +160,8 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
             Ok(())
         });
     }
-    let mut child = cmd.spawn().context("starting the agent")?;
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    let mut child = cmd.spawn().with_context(|| format!("starting the agent `{program}`"))?;
     let pgid = child.id() as i32;
     crate::lock::register_agent(pgid);
     {

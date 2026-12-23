@@ -337,6 +337,7 @@ fn run(cli: &Cli) -> Result<i32> {
                 for u in &report.unchanged {
                     println!("unchanged  {u}");
                 }
+                println!("\nNext: name your models in hobsmith/profiles.toml (`hobsmith guide setup` goes through all of it), run `hobsmith check`, and commit.");
             }
             Ok(exit::SUCCESS)
         }
@@ -1047,7 +1048,16 @@ fn run(cli: &Cli) -> Result<i32> {
             // Of this machine and not of the files: said here, before the first run fails of it.
             let in_bwrap = |p: &config::Profile| cfg.profiles.containment.get(&p.containment).is_some_and(|c| c.sandbox == "bwrap");
             if cfg.profiles.profile.values().any(in_bwrap) && !sandbox::bwrap_works() {
-                problems.push(config::Problem { file: "profiles.toml".into(), message: "a profile runs in the sandbox `bwrap`, and that does not work on this machine: install bubblewrap; on Ubuntu, it also needs an AppArmor profile that grants `userns` to /usr/bin/bwrap".into() });
+                problems.push(config::Problem { file: "hobsmith/profiles.toml".into(), message: "a profile runs in the sandbox `bwrap`, and that does not work on this machine: install bubblewrap; on Ubuntu, it also needs an AppArmor profile that grants `userns` to /usr/bin/bwrap. Or set sandbox = \"none\": the agents can then do whatever you can do here".into() });
+            }
+            let mut agents = std::collections::BTreeMap::new();
+            for (name, p) in &cfg.profiles.profile {
+                if cfg.profiles.ecosystem.get(&p.ecosystem).is_some_and(|e| e.program.is_none()) && let Ok((adapter, program)) = drive::adapter_for(&cfg, name) {
+                    agents.insert(program, adapter.name());
+                }
+            }
+            for (program, agent) in agents.iter().filter(|(p, _)| !config::program_found(std::path::Path::new(p.as_str()))) {
+                problems.push(config::Problem { file: "hobsmith/profiles.toml".into(), message: format!("the agent {agent} is not here: no program `{program}`; install it, or say where it is with `program` in its [ecosystem]") });
             }
             let warnings = cfg.warnings();
             let ok = problems.is_empty() && tools.iter().all(|t| t.ok);
@@ -1102,6 +1112,9 @@ fn decide_now(cli: &Cli, here: &std::path::Path, by: &Option<String>, decision: 
 /// Become the one Hobsmith process of the product (ADR-SMT-022): take its lock, stop agents with
 /// Hobsmith on a signal, and release what an earlier process left claimed.
 fn take_product(cfg: &Config, journal: &Journal, quiet: bool) -> Result<hobsmith::lock::DriverLock> {
+    if hobsmith::workspace::git(&cfg.root, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
+        anyhow::bail!("this repository has no commit yet, and agents begin from one: `git add -A && git commit -m Begin`, then try again");
+    }
     let lock = hobsmith::lock::acquire(cfg)?;
     hobsmith::lock::stop_agents_with_hobsmith();
     hobsmith::lock::keep_heartbeat(cfg);

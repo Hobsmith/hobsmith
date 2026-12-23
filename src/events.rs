@@ -48,7 +48,7 @@ pub fn local_time(at: &str) -> String {
 
 /// Seconds since the epoch in the machine's local time, in the same form.
 pub fn local_epoch(secs: i64) -> Option<String> {
-    let t = secs as libc::time_t;
+    let t = secs as _;
     // SAFETY: localtime_r fills the struct we pass and keeps no pointer to it.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
