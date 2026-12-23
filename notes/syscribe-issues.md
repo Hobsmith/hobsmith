@@ -152,3 +152,11 @@ Filed as https://github.com/sjames/syscribe/issues/635.
   after a timeout. `mutate` shows the missing assertion; no step can make it.
 - **The first product.** Counts the requests in a variable of the machine where that is the point (PI-EX-950).
 - **Done.** On main since 23 December 2026, for 0.67.0: `Then action <A> ran`, `did not run`, `ran <n> times`.
+
+## 16. No static Linux binaries in the release v0.67.0
+
+Filed as https://github.com/sjames/syscribe/issues/640.
+
+- **What happened.** Both musl builds failed: `libc::time_t` is deprecated there, and `deny(warnings)` makes an error of it (`recurrence.rs:143`).
+- **Need.** Hobsmith's README and its release tell people to download `syscribe-x86_64-unknown-linux-musl`.
+- **Hobsmith.** The branch `syscribe-0.67` and the release 0.1.0 wait for that file. With the line mended it was built and tried here.
