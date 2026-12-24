@@ -1,27 +1,23 @@
-**It begins to work at once, skills become something you can build with, and a goal has an end.**
+**You choose where the work is done, finished work is cleared away, and nothing hangs for ever.**
 
-**One command to begin.** `hobsmith init` takes the coding agent that is on your machine (Claude Code, OpenCode, Copilot CLI, Pi, Antigravity or Muse Code) and sets it up so that it works as it
-is, with the model that the agent itself is set to. Nothing has to be filled in. `--agent` names another.
+**Clones, worktrees or one tree.** `workspace` under `[drive]` in `project.toml`:
+- `"clone"`, the default: a clone for each item and each judge.
+- `"worktree"`: a git worktree for each, for a repository so large that a clone takes long.
+- `"tree"`: one folder for all, one after the other, where what was built stays, for projects that take long to build. There is no last check on a clean copy then.
 
-**Skills and templates.**
-- `hobsmith brief <item>` shows what an agent will be told, and why each part is in it, before anything runs.
-- Write once what several templates need: `{{> name}}` puts in a shared part. `{{facts.test}}` puts in what your project says of itself, in skills too, so that a skill can go to the next project as it is.
-- One skill for who writes and who judges: `## Steps` goes to the one, `## Judge by` to the other.
-- A skill can bring its own check, and `hobsmith skills` counts how often each was used and how often the work was done again.
+Hobsmith never works in your checkout. **The workspace of a finished item is removed now.** They had been left lying; the first start with 0.4.0 clears the old ones away and says how many. One that is stuck keeps its own.
 
-**Not for code alone.** A template and a complete kind for texts, and the words of all templates speak of work.
+**A check has an end.** It is stopped after an hour, or after its `timeout`, with all that it started, and has failed. Before, a test with an endless loop held everything up. Scripts that decide whether an item starts, or what is
+missing, have ten minutes. **If a check of yours takes more than an hour, give it a `timeout`.**
 
-**A goal ends.** When its planner says that it is reached, you are asked; your yes closes it, and anything else goes back to the planner as what is missing.
+**What was it all?** `hobsmith status --usage` shows time, tokens and cost by profile, model and kind of work, and how much went into attempts that did not finish; `--days 7` for the last week.
 
-**What you can rely on more.**
-- The checks run once more on a clean copy before a result is published: what passed only because of a leftover file goes back.
-- A result that approves a requirement, answers your question or accepts a decision that you keep is refused, also when it was written straight into the files.
-- You hear of a check that is broken on the branch itself, once. Files that no check looked at are named to the reviewer and in the commit.
-- Checks can run confined by the kernel, without your files, keys or network: `confined = true` (Linux 6.7 or newer; off by default).
-- `containment = [...]` on a kind or a component now holds. **Before, it was read and had no effect.** If you relied on it to keep work with certain agents, look at what ran.
+**Also**
+- A result that no longer fits what was merged since is brought up to date by Hobsmith, and its author settles the conflicts. Before, it went on in its old state.
+- `approvals`, `allow`, `refuse` and the commands for plugins work from any folder of the project.
+- Settings that never did anything are named by `hobsmith check` as a warning, and can go: `rigour`, `setup`, `implements`, `agent_may_run`, and checks with `sort = "agent"` or `"person"`. `sort = "command"` can be left out.
 
-**When you come from 0.2:** `hobsmith check` may name a step that breaks a `containment` list of yours; nothing runs until that is mended. `hobsmith run` no longer starts an item that waits for
-your answer. The manual has a new topic, `hobsmith guide extending`.
+**When you come from 0.3:** `repo` of a component is no setting any more, as it had no effect; take the line out if you have it.
 
 **Install** (Linux, x86-64; nothing has to be built):
 
