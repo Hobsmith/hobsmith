@@ -243,6 +243,8 @@ pub struct Preview {
     pub sections: Vec<PreviewSection>,
     pub skills_chars: usize,
     pub skills_room: usize,
+    /// What the profile allows a whole brief.
+    pub room: usize,
     pub chars: usize,
     /// What is only known when the step runs, and stands in the brief as a remark.
     pub open: Vec<String>,
@@ -374,7 +376,7 @@ pub fn preview(cfg: &Config, local: &Local, journal: &Journal, item: &str, step:
     };
     Ok(Preview {
         item: item.into(), kind: kind_name, step: name, role, profile: profile_name, template: template_name, variant: v.chosen.label.clone(), fragments: v.fragments.clone(), facts: v.facts.clone(), skills, sections, skills_chars,
-        skills_room: crate::skills::budget_chars(profile.context_budget, profile.brief_share), chars: brief.len(), open, brief,
+        skills_room: crate::skills::budget_chars(profile.context_budget, profile.brief_share), room: profile.brief_chars(), chars: brief.chars().count(), open, brief,
     })
 }
 
@@ -393,7 +395,7 @@ impl Preview {
         for s in &self.skills {
             o.push_str(&format!("  skill       {}, {}: {}\n", s.name, s.given, s.why));
         }
-        o.push_str(&format!("  size        {} characters; {} of them skills, for which there is room for {}\n", self.chars, self.skills_chars, self.skills_room));
+        o.push_str(&format!("  size        {} characters of {}{}; {} of them skills, for which there is room for {}\n", self.chars, self.room, if self.chars > self.room { ", TOO LONG" } else { "" }, self.skills_chars, self.skills_room));
         if !self.open.is_empty() {
             o.push_str(&format!("  not yet     {}\n", self.open.join("; ")));
         }
@@ -832,6 +834,9 @@ impl Run<'_> {
             let (values, out_values) = self.author_values(v, &role, &profile.attempt_time, &given)?;
             given.write_to(&w.dir)?;
             let text = brief::render_with(&template, &values, Some(&v.facts))?;
+            if let Some(m) = profile.too_long(&profile_name, &text) {
+                self.say(&m);
+            }
             std::fs::write(w.dir.join(HOBSMITH_DIR).join("brief.md"), &text)?;
             std::fs::write(w.dir.join(crate::workflow::EVENT_FILE), serde_json::to_string_pretty(&v.facts)?)?;
             let used = out_values.iter().filter(|(k, _)| template.contains(&format!("{{{{{k}}}}}"))).map(|(k, _)| k.clone()).collect();

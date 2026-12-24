@@ -1073,6 +1073,9 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
                 text.push_str("\nAn earlier session of this review broke off. What it had written down is in that file already. Look at each of these yourself, and withdraw one that does not hold.\n");
             }
         }
+        if let Some(m) = profile.too_long(&review.profile, &text) {
+            progress(&format!("{}: {m}", s.item));
+        }
         std::fs::write(ws.dir.join(HOBSMITH_DIR).join("brief.md"), &text)?;
         let attempt = journal.start_attempt(&NewAttempt {
             item: s.item.into(),

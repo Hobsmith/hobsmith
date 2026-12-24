@@ -621,6 +621,17 @@ impl Profile {
         self.hand_over_at.filter(|_| !self.hand_over_half || item.ends_with(['0', '2', '4', '6', '8']))
     }
 
+    /// How many characters a brief may have, at four characters a token.
+    pub fn brief_chars(&self) -> usize {
+        (self.context_budget as f64 * self.brief_share * 4.0) as usize
+    }
+
+    /// What is to be said of a brief that is longer than that (REQ-SMT-034).
+    pub fn too_long(&self, name: &str, brief: &str) -> Option<String> {
+        let (is, may) = (brief.chars().count(), self.brief_chars());
+        (is > may).then(|| format!("warning: its brief has {is} characters, and profile `{name}` allows {may} (`context_budget` × `brief_share`): shorten the item's text or the template, or split the item"))
+    }
+
     /// When a session that has changed no file is told to begin writing, if at all.
     pub fn write_by(&self) -> Option<std::time::Duration> {
         match self.write_by.as_deref() {

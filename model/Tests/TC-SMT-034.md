@@ -1,61 +1,26 @@
 ---
 type: TestCase
 id: TC-SMT-034
-name: "Verify brief budgets, stability, declared tools, sessions and context measurements"
-status: review
-testLevel: L1
+name: "Verify that briefs are repeatable and that one that is too long is said to be so"
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-034
+sourceFile: repo:tests/drive.rs
+testFunctions:
+  - function: "the_brief_can_be_seen_before_it_runs_and_is_the_one_the_agent_gets"
+    scenario: "The brief that is shown is the one that the agent gets"
 ---
 
-## Test Procedure
-
-Uses a fake `syscribe`, two agent profiles with different context budgets and a fake agent adapter that reports usage.
+The test is written in Rust and uses no model and no network. That skills give way for room is shown by the tests in `src/skills.rs`, that a session goes on
+only within its step by those of `tests/drive.rs`, and what is read of the usage by those in `src/agent.rs`.
 
 ```gherkin
-Feature: Context use
+Feature: Briefs
 
-  Scenario: A brief that exceeds its budget is not started
-    Given a step whose brief exceeds the share of the profile's context budget allowed for briefs
-    When the step is evaluated
-    Then no agent is started
-    And the step is returned to planning with the sizes reported
-
-  Scenario: The same step fits a profile with a larger budget
-    Given the same step under a profile with a larger context budget
-    When the step is evaluated
-    Then the agent is started
-
-  Scenario: The same inputs give the same bytes
-    Given a step, a template and a model revision
-    When the brief is built twice at different times
-    Then the two briefs are byte-identical
-
-  Scenario: Changing content comes last
-    Given a first attempt and a retry of the same step
-    When both briefs are built
-    Then the retry's brief begins with the whole of the first attempt's brief
-    And the failure digest and notes follow it
-
-  Scenario: The agent can look up the model
-    Given a step run under a profile that names the command-line form of model access
-    When the agent starts
-    Then the model is readable from its workspace
-    And the brief names the work item's identifiers and the lookup commands
-
-  Scenario: Only declared tools and assets are supplied
-    Given a step that declares one tool and one skill, in a project that has several
-    When the agent starts
-    Then only the declared tool and skill are available to it
-
-  Scenario: Steps do not share a session, and a session is not altered
-    Given a pipeline of two steps
-    When the pipeline runs
-    Then the second step did not continue the first step's session
-    And no session had its tools, model, working directory or containment changed
-
-  Scenario: Context measurements are recorded
-    Given an agent that reports input, output and cached tokens, peak context use and one compaction
-    When the attempt is recorded
-    Then the record holds those figures and the brief's size as a share of the budget
+  Scenario: The brief that is shown is the one that the agent gets
+    Given a product with templates and skills
+    When the brief of a step is shown, and then the step runs
+    Then both are the same, line for line, but for the ids that are set aside at the start
+    And a brief that is longer than its profile allows is said to be so
 ```

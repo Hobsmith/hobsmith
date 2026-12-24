@@ -1831,6 +1831,14 @@ fn the_brief_can_be_seen_before_it_runs_and_is_the_one_the_agent_gets() {
     assert!(o.contains("`gate` is no step of an agent"), "{o}");
     assert_eq!(before, (p.git(&["rev-parse", "HEAD"]), p.item("PI-DM-010")), "nothing was changed");
     assert_eq!(p.calls("author"), 0, "nothing ran");
+    // A brief longer than its profile allows is said to be so, before and at the run.
+    assert!(b["chars"].as_u64().unwrap() < b["room"].as_u64().unwrap());
+    let profiles = p.root().join("hobsmith/profiles.toml");
+    let was = std::fs::read_to_string(&profiles).unwrap();
+    let share = was.lines().find(|l| l.starts_with("brief_share")).unwrap();
+    std::fs::write(&profiles, was.replace(share, "brief_share = 0.001")).unwrap();
+    assert!(text(&p.run(&["brief", "PI-DM-010"])).contains(", TOO LONG;"), "{}", text(&p.run(&["brief", "PI-DM-010"])));
+    std::fs::write(&profiles, was).unwrap();
     // What the agent then gets is the same, but for the ids that are set aside only when it starts.
     p.script("author", "cp .hobsmith/brief.md $FAKE/got; req \"$(first)\" \"do a thing for $item\"; finish");
     p.run(&["drive"]);
