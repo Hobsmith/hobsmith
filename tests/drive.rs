@@ -1277,7 +1277,7 @@ fn mail(p: &Product, id: &str, from: &str, subject: &str, text: &str) {
 }
 
 fn sent(p: &Product) -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(p.path("mail/out")).into_iter().flatten().flatten().map(|e| std::fs::read_to_string(e.path()).unwrap()).collect();
+    let mut v: Vec<String> = std::fs::read_dir(p.path("mail/out")).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "eml")).map(|e| std::fs::read_to_string(e.path()).unwrap()).collect();
     v.sort();
     v
 }
