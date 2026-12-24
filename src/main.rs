@@ -1116,6 +1116,9 @@ fn run(cli: &Cli) -> Result<i32> {
             if cfg.profiles.profile.values().any(in_bwrap) && !sandbox::bwrap_works() {
                 problems.push(config::Problem { file: "hobsmith/profiles.toml".into(), message: "a profile runs in the sandbox `bwrap`, and that does not work on this machine: install bubblewrap; on Ubuntu, it also needs an AppArmor profile that grants `userns` to /usr/bin/bwrap. Or set sandbox = \"none\": the agents can then do whatever you can do here".into() });
             }
+            for (name, _) in cfg.components.environment.iter().filter(|(_, e)| e.confined && !hobsmith::confine::works()) {
+                problems.push(config::Problem { file: "hobsmith/components.toml".into(), message: format!("the checks of environment `{name}` run confined, and that does not work on this machine: it needs Linux 6.7 or newer with Landlock. None of them would run") });
+            }
             let mut agents = std::collections::BTreeMap::new();
             for (name, p) in &cfg.profiles.profile {
                 if cfg.profiles.ecosystem.get(&p.ecosystem).is_some_and(|e| e.program.is_none()) && let Ok((adapter, program)) = drive::adapter_for(&cfg, name) {

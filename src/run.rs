@@ -1167,7 +1167,7 @@ impl Run<'_> {
         std::fs::write(&event_path, serde_json::to_string_pretty(&v.facts)?)?;
         let _ = std::fs::remove_dir_all(w.dir.join(crate::workflow::OUT_DIR));
         self.say(&format!("`{}` runs `{name}`", v.name));
-        let (ok, output) = crate::workspace::run_command_with(&w.dir, &run, &[("HOBSMITH_EVENT", event_path.display().to_string())])?;
+        let (ok, output) = crate::workspace::run_command_with(self.cfg, &w.dir, &run, &[("HOBSMITH_EVENT", event_path.display().to_string())])?;
         let (given, why) = crate::workflow::command_verdict(ok, &output);
         self.walk.outputs.extend(read_outputs(&w.dir));
         if let Some(o) = &v.node.output {

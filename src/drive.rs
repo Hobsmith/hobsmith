@@ -1046,7 +1046,7 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
         let run = cfg.components.check.get(name).and_then(|c| c.run.clone()).unwrap_or_else(|| "false".into());
         let scratch = Workspace::create(s.repo, s.commit, &work.join(format!("{}-review-{name}", s.item)))?;
         progress(&format!("{}: review check `{name}`", s.item));
-        let (ok, output) = crate::workspace::run_command(&scratch.dir, &run)?;
+        let (ok, output) = crate::workspace::run_command(cfg, &scratch.dir, &run)?;
         let _ = std::fs::remove_dir_all(&scratch.dir);
         evidence.push(format!("### `{name}` ({}): {}\n```\n{output}\n```", if ok { "passed" } else { "failed" }, run));
     }

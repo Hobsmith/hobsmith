@@ -31,7 +31,7 @@ Each is an ordinary command, in any language. None links against Hobsmith.
 | alarm command | a title and a message as its last two arguments; `HOBSMITH_PRODUCT`, `HOBSMITH_EVENT`, `HOBSMITH_ITEM` | nothing |
 | plugin | one JSON request on its input | one JSON answer on its output |
 
-Checks and scripts run as you and outside of an agent's sandbox. A plugin is confined to what its `plugin.toml` names, and does nothing before you have
+Checks and scripts run as you and outside of an agent's sandbox; the checks of an environment can be confined (`confined = true`, topic `files`). A plugin is confined to what its `plugin.toml` names, and does nothing before you have
 enabled it.
 
 ## A decision by a program

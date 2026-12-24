@@ -464,8 +464,11 @@ fn command(cfg: &Config, t: &Task, f: &Frame, node: &Node, facts: &Value, s: &mu
     }
     let limit = parse_duration(&t.timeout).unwrap_or(std::time::Duration::from_secs(3600));
     let log = cfg.state_dir().join("logs").join(format!("task-{}-{}.log", s.name, f.node));
-    let mut cmd = std::process::Command::new("sh");
-    cmd.arg("-c").arg(&run).current_dir(&w.dir).env("PWD", &w.dir).env("HOBSMITH_EVENT", &event);
+    let mut cmd = match &node.command {
+        Some(c) if node.run.is_none() => crate::workspace::shell_as(cfg, c, &run, &w.dir)?,
+        _ => crate::workspace::shell(cfg, &run, &w.dir)?,
+    };
+    cmd.env("HOBSMITH_EVENT", &event);
     let done = crate::agent::supervise(cmd, "", &log, limit, limit)?;
     s.outputs.extend(read_outputs(&w.dir));
     let _ = std::fs::remove_dir_all(&w.dir);

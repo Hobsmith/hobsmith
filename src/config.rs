@@ -172,6 +172,18 @@ pub struct Environment {
     pub requires: BTreeMap<String, String>,
     #[serde(default)]
     pub setup: Option<String>,
+    /// Its checks see their workspace, the system's programs and what stands below, and nothing else (REQ-SMT-015).
+    #[serde(default)]
+    pub confined: bool,
+    /// Folders and files that a confined check may read and run, beside those of the system; `~/` is the home folder.
+    #[serde(default)]
+    pub read: Vec<String>,
+    /// Folders that it may also write to, such as the store of a package manager.
+    #[serde(default)]
+    pub write: Vec<String>,
+    /// TCP ports that it may connect to. Without any it has no network at all.
+    #[serde(default)]
+    pub ports: Vec<u16>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -863,6 +875,14 @@ impl Config {
         for (k, v) in &self.project.facts {
             if v.contains("{{") || !k.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
                 add("hobsmith/project.toml".into(), format!("`[facts] {k}`: a name has letters, digits, `-` and `_`, and what it says holds no `{{{{`"));
+            }
+        }
+        for (name, e) in &self.components.environment {
+            if !e.confined && !(e.read.is_empty() && e.write.is_empty() && e.ports.is_empty()) {
+                add("hobsmith/components.toml".into(), format!("environment `{name}`: `read`, `write` and `ports` say what a confined check may touch, and it is not `confined`"));
+            }
+            for p in e.read.iter().chain(&e.write).filter(|p| !p.starts_with('/') && !p.starts_with("~/")) {
+                add("hobsmith/components.toml".into(), format!("environment `{name}`: `{p}` is no whole path; begin it with `/` or `~/`"));
             }
         }
         if self.project.review.other_model {

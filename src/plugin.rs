@@ -419,7 +419,7 @@ fn call(cfg: &Config, local: &Local, plugin: &str, run: &str, timeout: &str, req
             let p = request["settings"][f].as_str().filter(|p| Path::new(p).is_absolute()).with_context(|| format!("the setting `{f}` of the plugin `{plugin}` is the whole path of a folder")).map_err(Before)?;
             write.push(PathBuf::from(p));
         }
-        let limits = crate::confine::Limits { read: vec![dir.clone()], write, ports: m.needs.network.iter().filter_map(|n| port_of(n)).collect() };
+        let limits = crate::confine::Limits { read: vec![dir.clone()], write, ports: m.needs.network.iter().filter_map(|n| port_of(n)).collect(), ..Default::default() };
         crate::confine::confine(&mut cmd, &limits).with_context(|| format!("confining the plugin `{plugin}`")).map_err(Before)?;
     }
     for k in if on.unconfined { &["PATH", "LANG", "LC_ALL", "TZ", "HOME", "TMPDIR"][..] } else { &["PATH", "LANG", "LC_ALL", "TZ"][..] } {

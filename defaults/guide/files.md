@@ -60,6 +60,7 @@ Components, environments and checks: what the product is made of and how a resul
 [environment.host]
 requires = { syscribe = ">=0.67.0", cmake = ">=3.20" }   # each one `hobsmith check` runs `<tool> --version` for, and fails when it is missing or older
 setup = ""                  # optional: a command run in the workspace before the checks
+# confined = true           optional: what its checks may touch; see "Checks that run confined"
 
 [component.model]
 paths = ["model/**"]        # the files that belong to it
@@ -93,6 +94,31 @@ checks = ["model-valid"]
 A check named by a node (`all = ["model-valid"]`, `command = "failure-rules"`, `evidence = [...]`)
 must exist here. Command checks run in a scratch clone of the result, so a check cannot change the
 result. Put a check's script under `hobsmith/checks/` and call it from `run`.
+
+### Checks that run confined
+
+A check runs what an agent wrote: its code, its tests, its build files. Unless you say otherwise it does so as you, outside of the agent's sandbox: it can read your
+files, use your keys and reach your network. With `confined = true` the kernel confines every check of an environment (Landlock and seccomp; Linux 6.7 or newer, no
+privilege needed):
+
+```toml
+[environment.build]
+confined = true
+read = ["~/.cargo", "~/.rustup"]    # what the build needs beside the system: to read and to run
+write = []                          # folders it may write to as well, such as the store of a package manager
+ports = []                          # TCP ports it may connect to; without any it has no network
+```
+
+- It has its workspace, where it may build and run; `/usr`, `/etc` and the like; the folders on your `PATH`; and `read`, `write` and `ports`. It has none of
+  your variables but `PATH`, `HOME`, `USER`, the language and the time zone, and a `TMPDIR` of its own. It cannot see the rest of your home, nor Hobsmith's state folder.
+- A link leads nowhere if its target is not allowed: a program in `~/.local/bin` that points to somewhere else needs that place in `read`.
+- `~/.cargo` may hold a key for publishing. Name what is needed below it (`~/.cargo/bin`, `~/.cargo/registry`) if yours does.
+- It cannot listen on a port: tests that start a server do not run confined. It cannot talk to Docker or another program of the machine either.
+- What is not enforced is the host behind a port.
+- Where the machine cannot confine, the check is not run and the item stops with that word; `hobsmith check` says so before.
+
+It holds for the checks of this environment wherever Hobsmith runs them: in a group, on the clean copy, at the merge, as evidence for a review and with planted faults.
+A `run` of a task that names no check, entry scripts and the scripts of gap rules are your own, and run as you.
 
 ## kinds.toml
 

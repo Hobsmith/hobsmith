@@ -285,7 +285,7 @@ pub fn run(cfg: &Config, local: &Local, journal: &Journal, say: &mut dyn FnMut(&
                 .collect();
             let log = cfg.state_dir().join("logs").join("task-trial-checks.log");
             let began = std::time::Instant::now();
-            let checks: Vec<String> = checks.into_iter().filter(|run| crate::plant::passes(&w.dir, std::slice::from_ref(run), &log, crate::plant::TIME)).collect();
+            let checks: Vec<String> = checks.into_iter().filter(|run| crate::plant::passes(cfg, &w.dir, std::slice::from_ref(run), &log, crate::plant::TIME)).collect();
             let patience = crate::plant::patience(began.elapsed());
             let mut found = None;
             for f in faults(&w.dir, model, &base, "refs/trial/right", &format!("{} {commit}", before.len()))?.into_iter().filter(|f| !before.iter().any(|t| t.fault.as_ref() == Some(f))).take(MAX_FAULTS) {
@@ -299,7 +299,7 @@ pub fn run(cfg: &Config, local: &Local, journal: &Journal, say: &mut dyn FnMut(&
                     lines.remove(f.line as usize - 1);
                 }
                 std::fs::write(&p, lines.join("\n"))?;
-                if crate::plant::passes(&w.dir, &checks, &log, patience) {
+                if crate::plant::passes(cfg, &w.dir, &checks, &log, patience) {
                     found = Some(f);
                     break;
                 }

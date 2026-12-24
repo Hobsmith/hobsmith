@@ -147,9 +147,12 @@ fn files_in(place: &str) -> Vec<String> {
 }
 
 /// Run a script on the version in `dir`: whether it passed, and what it said.
-fn run(dir: &Path, script: &str, log: &Path) -> Result<(bool, String)> {
-    let mut cmd = std::process::Command::new(if script.ends_with(".py") { "python3" } else { "sh" });
-    cmd.arg(script).current_dir(dir).env("PWD", dir);
+fn run(cfg: &Config, dir: &Path, script: &str, log: &Path) -> Result<(bool, String)> {
+    if !script.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)) {
+        bail!("`{script}` is no name for a script: letters, digits, `.`, `_` and `-`");
+    }
+    // An agent wrote it: it runs as the check that will use it does.
+    let cmd = crate::workspace::shell_as(cfg, "known-mistakes", &format!("{} ./{script}", if script.ends_with(".py") { "python3" } else { "sh" }), dir)?;
     let done = crate::agent::supervise(cmd, "", log, LIMIT, LIMIT)?;
     let text = std::fs::read_to_string(log).unwrap_or_default();
     if done.timed_out || done.went_silent {
@@ -179,7 +182,7 @@ pub fn prove(cfg: &Config, journal: &Journal, item: &str, w: &Workspace, changed
         let to = v.dir.join(script);
         std::fs::create_dir_all(to.parent().context("no folder")?)?;
         std::fs::copy(w.dir.join(script), &to)?;
-        let r = run(&v.dir, script, &log);
+        let r = run(cfg, &v.dir, script, &log);
         let _ = std::fs::remove_dir_all(&v.dir);
         r
     };
@@ -219,7 +222,7 @@ pub fn prove(cfg: &Config, journal: &Journal, item: &str, w: &Workspace, changed
             Err(e) => wrong.push(format!("on the merged result of {i}: {e:#}")),
         }
     }
-    match run(&w.dir, script, &log) {
+    match run(cfg, &w.dir, script, &log) {
         Ok((true, _)) => shown.push("passes on the product as it is".into()),
         Ok((false, said)) => wrong.push(format!("it fails on the product as it is. Is each of these real? Then say so in your notes and finish as blocked; if not, the script is wrong. It said:\n{}", tail(&said))),
         Err(e) => wrong.push(format!("on the product as it is: {e:#}")),

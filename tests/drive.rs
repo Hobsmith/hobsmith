@@ -1972,6 +1972,42 @@ fn a_skill_brings_its_check_and_is_counted() {
 }
 
 #[test]
+fn a_confined_check_sees_its_workspace_and_no_more() {
+    if !have_syscribe() || !hobsmith::confine::works() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    std::fs::write(p.path("fake/secret"), "s").unwrap();
+    let f = p.root().join("hobsmith/components.toml");
+    // It builds and runs something in its workspace; and then it tries what a careless test could do.
+    let outside = p.path("fake").display().to_string();
+    let run = format!("sh hobsmith/checks/try.sh {outside} {}", std::process::id());
+    std::fs::create_dir_all(p.root().join("hobsmith/checks")).unwrap();
+    std::fs::write(
+        p.root().join("hobsmith/checks/try.sh"),
+        r#"set -e
+mkdir -p build; cp /bin/true build/t; ./build/t; echo x > "$TMPDIR/x"; git status > /dev/null; syscribe -m model validate > /dev/null
+[ -z "$HOBSMITH_TEST_TOKEN" ] || { echo "it has a token"; exit 1; }
+for no in "cat $1/secret" "touch $1/new" "cat /proc/$2/environ" "ls $HOME" "exec 3<>/dev/tcp/127.0.0.1/22"; do
+  if bash -c "$no" > /dev/null 2>&1; then echo "it can: $no"; exit 1; fi
+done
+"#,
+    )
+    .unwrap();
+    let t = std::fs::read_to_string(&f).unwrap();
+    let syscribe = String::from_utf8(Command::new("sh").args(["-c", "realpath $(command -v syscribe)"]).output().unwrap().stdout).unwrap();
+    let with = |more: &str| t.replace("run = \"syscribe -m model validate\"", &format!("run = \"{run}\"")).replace("[environment.host]", &format!("[environment.host]\n{more}"));
+    std::fs::write(&f, with("read = [\"/x\"]")).unwrap();
+    assert!(text(&p.run(&["check"])).contains("and it is not `confined`"));
+    std::fs::write(&f, with(&format!("confined = true\nread = [\"{}\"]", syscribe.trim()))).unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "a confined check"]);
+    let o = text(&p.command(&["drive"]).env("HOBSMITH_TEST_TOKEN", "t").output().unwrap());
+    assert!(done(&p.root(), "PI-DM-010") && !o.contains("refused: check:model-valid") && !o.contains("BROKEN") && !o.contains("fails on the product's branch"), "{o}\n{}", text(&Command::new("sqlite3").arg(p.path("state/hobsmith/demo/journal.sqlite")).arg("select verdict, evidence from verdict").output().unwrap()));
+    assert!(!p.path("fake/new").exists());
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

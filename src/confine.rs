@@ -30,6 +30,10 @@ pub struct Limits {
     pub read: Vec<PathBuf>,
     /// Read, write, make and remove; not run.
     pub write: Vec<PathBuf>,
+    /// All of it, and run what is made there: where something is built.
+    pub work: Vec<PathBuf>,
+    /// Read what the kernel says of processes. Of those outside it still hides memory and environment.
+    pub processes: bool,
     /// TCP ports it may connect to. Without any it has no network at all.
     pub ports: Vec<u16>,
 }
@@ -98,6 +102,12 @@ fn rules(l: &Limits) -> Result<OwnedFd> {
     }
     for p in &l.write {
         allow(p, ALL_FILES & !EXECUTE)?;
+    }
+    for p in &l.work {
+        allow(p, ALL_FILES)?;
+    }
+    if l.processes {
+        allow(Path::new("/proc"), READ_FILE | READ_DIR)?;
     }
     for p in ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/etc", "/opt"] {
         allow(Path::new(p), EXECUTE | READ_FILE | READ_DIR)?;
@@ -199,7 +209,7 @@ mod tests {
         let run = |ports: Vec<u16>, script: &str| {
             let mut c = Command::new("bash");
             c.arg("-c").arg(script).current_dir(t.path().join("code"));
-            confine(&mut c, &Limits { read: vec![t.path().join("code")], write: vec![t.path().join("data")], ports }).unwrap();
+            confine(&mut c, &Limits { read: vec![t.path().join("code")], write: vec![t.path().join("data")], ports, ..Limits::default() }).unwrap();
             c.output().unwrap().status.success()
         };
         assert!(run(vec![], "cat in && echo x > ../data/f && cat ../data/f"));

@@ -198,8 +198,7 @@ pub fn record(cfg: &Config, journal: &Journal, timeout: Duration, say: &mut dyn 
         let log = cfg.state_dir().join("logs").join(format!("task-results-{name}.log"));
         let run = c.run.as_deref().unwrap_or_default();
         say(&format!("results: runs `{name}`"));
-        let mut cmd = std::process::Command::new("sh");
-        cmd.arg("-c").arg(run).current_dir(&w.dir).env("PWD", &w.dir);
+        let cmd = crate::workspace::shell_as(cfg, name, run, &w.dir)?;
         let done = crate::agent::supervise(cmd, "", &log, timeout, timeout)?;
         for (file, format) in &c.reports {
             let text = if file == "-" {

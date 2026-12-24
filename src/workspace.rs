@@ -174,14 +174,61 @@ pub struct CheckRun {
     pub output: String,
 }
 
-pub fn run_command(dir: &Path, run: &str) -> Result<(bool, String)> {
-    run_command_with(dir, run, &[])
+/// A shell for the command `run` in the workspace `dir`: confined, if it is that of a check whose environment asks for it (REQ-SMT-015).
+/// Of two checks with the same command the confined one counts.
+pub fn shell(cfg: &Config, run: &str, dir: &Path) -> Result<Command> {
+    let of = |c: &crate::config::Check| c.environment.as_ref().and_then(|e| cfg.components.environment.get(e)).filter(|e| e.confined);
+    let env = cfg.components.check.values().filter(|c| c.run.as_deref() == Some(run)).find_map(of);
+    shell_in(env, run, dir)
+}
+
+/// The same for a script that belongs to the check `name`, whatever its command.
+pub fn shell_as(cfg: &Config, name: &str, run: &str, dir: &Path) -> Result<Command> {
+    let env = cfg.components.check.get(name).and_then(|c| c.environment.as_ref()).and_then(|e| cfg.components.environment.get(e)).filter(|e| e.confined);
+    shell_in(env, run, dir)
+}
+
+fn shell_in(env: Option<&crate::config::Environment>, run: &str, dir: &Path) -> Result<Command> {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c").arg(run).current_dir(dir);
+    let Some(e) = env else {
+        cmd.env("PWD", dir);
+        return Ok(cmd);
+    };
+    if !crate::confine::works() {
+        bail!("`{run}` has to run confined (`confined = true` in components.toml), and this machine cannot do that: it needs Linux 6.7 or newer with Landlock. It was not run");
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let whole = |p: &String| p.strip_prefix("~/").map_or_else(|| PathBuf::from(p), |r| home.join(r));
+    // A place for passing files, which goes with the workspace and is in no result.
+    let temp = dir.join(HOBSMITH_DIR).join("tmp");
+    std::fs::create_dir_all(&temp)?;
+    let mut read: Vec<PathBuf> = e.read.iter().map(whole).collect();
+    // Where programs are looked up: a tool of the user's stands there, or a link to it.
+    for d in std::env::var_os("PATH").iter().flat_map(std::env::split_paths).filter(|d| d.is_absolute() && *d != home) {
+        read.push(d);
+    }
+    let limits = crate::confine::Limits { read, write: vec![], work: e.write.iter().map(whole).chain([dir.to_path_buf()]).collect(), ports: e.ports.clone(), processes: true };
+    crate::confine::confine(&mut cmd, &limits)?;
+    // Keys and tokens are often in variables.
+    cmd.env_clear().env("PWD", dir).env("TMPDIR", &temp).env("GIT_CONFIG_GLOBAL", "/dev/null");
+    // Git gives up at files of the user's that are there and that it may not read.
+    cmd.envs([("GIT_CONFIG_COUNT", "2"), ("GIT_CONFIG_KEY_0", "core.excludesFile"), ("GIT_CONFIG_VALUE_0", "/dev/null"), ("GIT_CONFIG_KEY_1", "core.attributesFile"), ("GIT_CONFIG_VALUE_1", "/dev/null")]);
+    for k in ["PATH", "HOME", "USER", "LANG", "LC_ALL", "TZ"] {
+        if let Some(v) = std::env::var_os(k) {
+            cmd.env(k, v);
+        }
+    }
+    Ok(cmd)
+}
+
+pub fn run_command(cfg: &Config, dir: &Path, run: &str) -> Result<(bool, String)> {
+    run_command_with(cfg, dir, run, &[])
 }
 
 /// Run a command with extra environment variables, such as `HOBSMITH_EVENT` for a workflow node.
-pub fn run_command_with(dir: &Path, run: &str, env: &[(&str, String)]) -> Result<(bool, String)> {
-    let mut cmd = Command::new("sh");
-    cmd.arg("-c").arg(run).current_dir(dir);
+pub fn run_command_with(cfg: &Config, dir: &Path, run: &str, env: &[(&str, String)]) -> Result<(bool, String)> {
+    let mut cmd = shell(cfg, run, dir)?;
     for (k, v) in env {
         cmd.env(k, v);
     }
@@ -213,17 +260,17 @@ pub fn run_named_checks(cfg: &Config, names: &[String], ws: &Workspace, changed:
             }
         }
         let run = check.run.as_deref().unwrap_or("false");
-        let (mut ok, mut output) = run_command(&ws.dir, run)?;
+        let (mut ok, mut output) = run_command(cfg, &ws.dir, run)?;
         let mut runs = 1;
         if !ok {
-            (ok, output) = run_command(&ws.dir, run)?;
+            (ok, output) = run_command(cfg, &ws.dir, run)?;
             runs = 2;
         }
         let verdict = if ok {
             "pass"
         } else {
             let base = Workspace::create(&ws.dir, &ws.base, &scratch.join(format!("base-{name}")))?;
-            let (base_ok, _) = run_command(&base.dir, run)?;
+            let (base_ok, _) = run_command(cfg, &base.dir, run)?;
             let _ = std::fs::remove_dir_all(&base.dir);
             if base_ok { "fail" } else { "failing_at_base" }
         };

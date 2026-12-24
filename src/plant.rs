@@ -22,10 +22,9 @@ pub fn patience(took: Duration) -> Duration {
 }
 
 /// Whether every command passes in `dir`, each within `limit`.
-pub fn passes(dir: &Path, runs: &[String], log: &Path, limit: Duration) -> bool {
+pub fn passes(cfg: &Config, dir: &Path, runs: &[String], log: &Path, limit: Duration) -> bool {
     runs.iter().all(|run| {
-        let mut cmd = std::process::Command::new("sh");
-        cmd.arg("-c").arg(run).current_dir(dir).env("PWD", dir);
+        let Ok(cmd) = crate::workspace::shell(cfg, run, dir) else { return false };
         crate::agent::supervise(cmd, "", log, limit, limit).is_ok_and(|r| r.success && !r.timed_out && !r.went_silent)
     })
 }
@@ -114,7 +113,7 @@ pub fn plant(cfg: &Config, kind: &str, item: &str, w: &Workspace, commit: &str, 
             Some(t) => *t,
             None => {
                 let t = Instant::now();
-                let t = passes(&v.dir, &runs, &log, time).then(|| t.elapsed());
+                let t = passes(cfg, &v.dir, &runs, &log, time).then(|| t.elapsed());
                 took.insert(runs.clone(), t);
                 t
             }
@@ -122,7 +121,7 @@ pub fn plant(cfg: &Config, kind: &str, item: &str, w: &Workspace, commit: &str, 
         let Some(base) = base else { continue };
         let Some(right) = put(&v.dir, &f)? else { continue };
         out.planted += 1;
-        if passes(&v.dir, &runs, &log, patience(base)) {
+        if passes(cfg, &v.dir, &runs, &log, patience(base)) {
             out.missed.push(f.clone());
         }
         std::fs::write(v.dir.join(&f.file), right)?;
@@ -154,10 +153,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(t.path().join("a.c")).unwrap(), "x;\nnew;\nb = 2;\n\n\nb = 1;\n");
         assert!(right.contains("new;\nb = 1;"));
         assert!(put(t.path(), &Fault { was: "gone".into(), ..f }).unwrap().is_none());
+        let p = tempfile::tempdir().unwrap();
+        crate::init::init(p.path(), "Demo", "DM").unwrap();
+        let cfg = Config::load(p.path()).unwrap();
         let log = t.path().join("log");
-        assert!(passes(t.path(), &["true".into()], &log, Duration::from_secs(5)));
+        assert!(passes(&cfg, t.path(), &["true".into()], &log, Duration::from_secs(5)));
         let began = Instant::now();
-        assert!(!passes(t.path(), &["true".into(), "while :; do :; done".into()], &log, Duration::from_secs(1)) && began.elapsed() < Duration::from_secs(20));
+        assert!(!passes(&cfg, t.path(), &["true".into(), "while :; do :; done".into()], &log, Duration::from_secs(1)) && began.elapsed() < Duration::from_secs(20));
         assert_eq!((patience(Duration::from_secs(2)).as_secs(), patience(Duration::from_secs(40)).as_secs()), (60, 160));
     }
 }
