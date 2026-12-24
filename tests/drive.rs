@@ -2291,3 +2291,28 @@ fn a_note_reaches_an_agent_that_takes_messages_while_it_works() {
     assert_eq!((p.log().matches("with author (").count(), p.calls("reviewer")), (1, 1), "{}", p.log());
     assert!(p.requirements().contains("version 2") && std::fs::read_to_string(p.path("fake/reviewer.md")).unwrap().contains("It shall be blue."));
 }
+
+#[test]
+fn a_finding_may_stay_as_it_is_when_its_author_says_why() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    // The follow-up is answered without a change: once with nothing said, and then with the reason.
+    p.script("author", r#"
+if [ $item = PI-DM-010 ]; then req "$(first)" "do it"; finish
+elif [ ! -f "$FAKE/reason" ]; then printf '{"status": "finished", "summary": "looked"}' > .hobsmith/result.json
+else printf '{"status": "finished", "summary": "looked", "acceptance": [{"id": "A1", "met": false, "note": "the name is the one of the standard"}]}' > .hobsmith/result.json; fi"#);
+    p.script("reviewer", r#"judge pass '{"severity": "minor", "where": "a.md:3", "what": "an odd name"}'"#);
+    let o = text(&p.run(&["drive"]));
+    let id = p.git(&["ls-files", "model/Plan"]).lines().filter_map(|l| l.strip_prefix("model/Plan/")?.strip_suffix(".md").map(String::from)).find(|i| i.starts_with("PI-DM-") && i != "PI-DM-010").unwrap_or_else(|| panic!("no follow-up: {o}"));
+    assert!(!done(&p.root(), &id), "an author that gives no answer has not closed it: {o}");
+    std::fs::write(p.path("fake/reason"), "").unwrap();
+    let o = text(&p.run(&["run", &id]));
+    assert!(o.contains("the author answered every finding"), "{o}");
+    let item = p.item(&id);
+    assert!(item.contains("status: done") && item.contains("the name is the one of the standard") && !item.contains("claimedBy"), "{item}");
+    assert!(p.git(&["log", "--format=%B"]).contains("nothing had to be changed"));
+    assert_eq!(p.calls("reviewer"), 1, "there is nothing to review");
+    assert!(p.git(&["status", "--porcelain"]).is_empty());
+}

@@ -14,6 +14,8 @@ testFunctions:
     scenario: "A blocked author keeps what it did"
   - function: "a_reviewer_loses_no_finding_when_it_hands_over_or_breaks_off"
     scenario: "A reviewer that breaks off loses no finding"
+  - function: "a_finding_may_stay_as_it_is_when_its_author_says_why"
+    scenario: "A finding may stay as it is when its author says why"
 ---
 
 The tests are written in Rust and use no model and no network: a script takes the place of the agent.
@@ -35,4 +37,11 @@ Feature: The result file is a claim
     Given a product with a scripted agent in the place of a model
     When the steps of `a_reviewer_loses_no_finding_when_it_hands_over_or_breaks_off` are carried out
     Then every assertion of that test holds
+
+  Scenario: A finding may stay as it is when its author says why
+    Given a follow-up item for the open findings of a review that passed
+    When its author changes nothing and answers no finding
+    Then the item is not done
+    When its author changes nothing and says for each finding why it stays
+    Then the item is done, with the reasons in its evidence
 ```

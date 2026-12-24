@@ -91,7 +91,8 @@ fails together with the other work, goes back to its author on top of the moved 
 checked and reviewed again; after two such rounds, or with uncommitted changes in the product's checkout,
 it is held on its branch, and the merge is tried again on each pass. After a
 merge whose review passed (or whose arbiter accepted), ADRs the result proposed are accepted unless
-`adr.accept` is reserved, and the review's open findings become one follow-up item. Never commit to
+`adr.accept` is reserved, and the review's open findings become one follow-up item. That item is also done when its author changes nothing and
+answers every finding with the reason why it stays; the answers are in its evidence and in the commit. Never commit to
 the product's checkout while a drive is running: the merge needs it clean.
 
 ### `person`

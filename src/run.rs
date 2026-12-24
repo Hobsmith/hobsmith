@@ -982,6 +982,11 @@ impl Run<'_> {
                     commit_model_files(&self.root, &mut self.client, &self.item, &[], &format!("{} done for this time: nothing had to be changed", self.item))?;
                     self.say("done for this time: nothing had to be changed; it comes back when it is due");
                 }
+                if let Some(r) = finished
+                    && self.answered_only(r, &criteria, &w.dir)?
+                {
+                    self.say("done: the author answered every finding, and nothing had to be changed");
+                }
                 return verdict("nothing", format!("attempt {} changed nothing ({})", attempt.number, out.detail));
             }
             // Leaving a finished result as it was is a dispute; finding unfinished work complete is not.
@@ -1063,6 +1068,31 @@ impl Run<'_> {
             self.ws = Some(w);
             return verdict("done", "");
         }
+    }
+
+    /// The findings that a passed review left open may be right to stay as they are. When the author changes
+    /// nothing and answers every criterion of such a follow-up, the item is done, with its answers as evidence.
+    fn answered_only(&mut self, result: &Value, criteria: &[crate::acceptance::Criterion], dir: &Path) -> Result<bool> {
+        let model = &self.cfg.project.product.model;
+        let element = self.client.call("get_element", json!({"ref": self.item, "detail": true}))?;
+        if criteria.is_empty() || !element["doc"].as_str().unwrap_or_default().contains(crate::drive::FOLLOW_UP_MARKER) || element["frontmatter"]["recurs"].is_string() {
+            return Ok(false);
+        }
+        let answers = crate::acceptance::tidy(dir, model, crate::acceptance::answers(Some(result)));
+        if !crate::acceptance::problems(dir, model, criteria, &answers).is_empty() {
+            return Ok(false);
+        }
+        // What it looked at is the state it began from: that commit stands in the evidence.
+        let base = &self.walk.base[..12.min(self.walk.base.len())];
+        let evidence = crate::acceptance::settle(&element["frontmatter"], &crate::acceptance::trailer(&answers), base, dir, model, true);
+        let said = crate::acceptance::report(criteria, &answers);
+        let update = |fields: Value| crate::model::Op { op: "update".into(), r#type: None, parent: None, r#ref: Some(self.item.clone()), fields, doc: None };
+        let ops = [update(json!({"evidence": evidence})), update(json!({"status": "done"}))];
+        let _checkout = checkout(&mut self.client)?;
+        self.client.apply_checked(&ops)?;
+        self.client.reload()?;
+        commit_model_files(&self.root, &mut self.client, &self.item, &[], &format!("{} done: every finding is answered, and nothing had to be changed\n\n{said}", self.item))?;
+        Ok(true)
     }
 
     /// Going on with the same try is not another one: the visit does not count towards the node's limit.
