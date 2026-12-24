@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_question_does_not_name_the_home_folder() {
-        assert_eq!(without_home("File \"/home/ann/.local/x.py\", /home/anna/y", Some("/home/ann")), "File \"~/.local/x.py\", /home/anna/y");
+        assert_eq!(without_home("File \"/home/example/.local/x.py\", /home/example2/y", Some("/home/example")), "File \"~/.local/x.py\", /home/example2/y");
         assert_eq!(without_home("/a", Some("/")), "/a");
         assert_eq!(without_home("/a", None), "/a");
     }
