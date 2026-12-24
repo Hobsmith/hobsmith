@@ -31,6 +31,9 @@ Each is an ordinary command, in any language. None links against Hobsmith.
 | alarm command | a title and a message as its last two arguments; `HOBSMITH_PRODUCT`, `HOBSMITH_EVENT`, `HOBSMITH_ITEM` | nothing |
 | plugin | one JSON request on its input | one JSON answer on its output |
 
+A check may take an hour, or as long as its `timeout` says; a script that decides whether an item starts, or what is missing, ten minutes. Then Hobsmith stops it with
+all that it started, and that is a failure.
+
 Checks and scripts run as you and outside of an agent's sandbox; the checks of an environment can be confined (`confined = true`, topic `files`). A plugin is confined to what its `plugin.toml` names, and does nothing before you have
 enabled it.
 

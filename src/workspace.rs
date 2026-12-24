@@ -359,11 +359,59 @@ pub fn run_command_with(cfg: &Config, dir: &Path, run: &str, env: &[(&str, Strin
     for (k, v) in env {
         cmd.env(k, v);
     }
-    let out = cmd.output().with_context(|| format!("running `{run}`"))?;
-    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-    text.push_str(&String::from_utf8_lossy(&out.stderr));
-    let tail: String = text.lines().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
-    Ok((out.status.success(), tail))
+    // The limit of the check that this is; of two with the same command the longer.
+    let limit = cfg.components.check.values().filter(|c| c.run.as_deref() == Some(run)).map(|c| c.limit()).max().unwrap_or(crate::config::CHECK_LIMIT);
+    let (ok, out, err) = within(cmd, limit).with_context(|| format!("running `{run}`"))?;
+    let text = out + &err;
+    let mut tail: String = text.lines().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+    if ok.is_none() {
+        tail.push_str(&format!("\n(Hobsmith stopped it: it had not ended after {}. A longer limit is `timeout` of the check in hobsmith/components.toml.)", crate::config::duration_words(limit)));
+    }
+    Ok((ok == Some(true), tail))
+}
+
+/// Run a command to its end, or stop it with all that it started: whether it succeeded, none when it was stopped, and what it printed.
+pub fn within(mut cmd: Command, limit: std::time::Duration) -> Result<(Option<bool>, String, String)> {
+    use std::io::Read;
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
+    let mut child = cmd.spawn()?;
+    let group = child.id() as i32;
+    // Stopped too when Hobsmith is.
+    crate::lock::register_agent(group);
+    let read = |r: Option<Box<dyn Read + Send>>| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            if let Some(mut r) = r {
+                let _ = r.read_to_end(&mut b);
+            }
+            let _ = tx.send(String::from_utf8_lossy(&b).into_owned());
+        });
+        rx
+    };
+    let out = read(child.stdout.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
+    let err = read(child.stderr.take().map(|r| Box::new(r) as Box<dyn Read + Send>));
+    let began = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait()? {
+            Some(s) => break Some(s.success()),
+            None if began.elapsed() > limit => {
+                // SAFETY: signals the group that was made for this child.
+                unsafe { libc::kill(-group, libc::SIGTERM) };
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+                let _ = child.wait();
+                break None;
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(if began.elapsed().as_secs() < 2 { 10 } else { 100 })),
+        }
+    };
+    crate::lock::unregister_agent(group);
+    // What it left running may hold its output open: that is not waited for.
+    let wait = std::time::Duration::from_secs(5);
+    Ok((status, out.recv_timeout(wait).unwrap_or_default(), err.recv_timeout(wait).unwrap_or_default()))
 }
 
 /// Hobsmith's own check, a script that finds mistakes which reviews found before. It runs for every change and looks at few.

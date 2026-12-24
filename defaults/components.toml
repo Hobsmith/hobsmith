@@ -9,7 +9,6 @@ paths = ["model/**"]
 component = "model"
 run = "syscribe -m model validate"
 environment = "host"
-agent_may_run = true
 
 # Decides the clear case of a failing item (ADR-SMT-026): `go_on` when every attempt broke off
 # without a result, which points at the agent or its service rather than the item; otherwise
@@ -22,4 +21,3 @@ environment = "host"
 [check.known-mistakes]
 run = "test ! -f hobsmith/rules/known-mistakes.sh || sh hobsmith/rules/known-mistakes.sh"
 environment = "host"
-agent_may_run = true

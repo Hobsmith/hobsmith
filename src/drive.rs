@@ -706,9 +706,12 @@ pub fn entry_problems(cfg: &Config, client: &mut ModelClient, item: &str, entrie
             }
             Entry::Named(q) => out.push(format!("entry query `{q}` is not available in this Hobsmith")),
             Entry::Script { script } => {
-                let st = std::process::Command::new("sh").arg("-c").arg(script).current_dir(&cfg.root).env("HOBSMITH_ITEM", item).status()?;
-                if !st.success() {
-                    out.push(format!("entry script `{script}` refused"));
+                let mut cmd = std::process::Command::new("sh");
+                cmd.arg("-c").arg(script).current_dir(&cfg.root).env("HOBSMITH_ITEM", item);
+                match crate::workspace::within(cmd, crate::config::SCRIPT_LIMIT)?.0 {
+                    Some(true) => {}
+                    Some(false) => out.push(format!("entry script `{script}` refused")),
+                    None => out.push(format!("entry script `{script}` was stopped: it had not ended after {}", crate::config::duration_words(crate::config::SCRIPT_LIMIT))),
                 }
             }
         }

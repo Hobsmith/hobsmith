@@ -2136,6 +2136,30 @@ sed -i '/^<<<<<<<\|^=======\|^>>>>>>>/d; /do a thing fast\./d; s/do a thing twic
 }
 
 #[test]
+fn a_command_that_does_not_end_is_stopped_and_is_no_yes() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010", "PI-DM-011"]);
+    let edit = |f: &str, a: &str, b: &str| {
+        let f = p.root().join(f);
+        let t = std::fs::read_to_string(&f).unwrap();
+        assert!(t.contains(a), "{a} in {t}");
+        std::fs::write(&f, t.replacen(a, b, 1)).unwrap();
+    };
+    // A result with an endless loop: the check hangs, and what it started in the background too.
+    edit("hobsmith/components.toml", "run = \"syscribe -m model validate\"", "run = \"syscribe -m model validate; if grep -rq endless model/Requirements; then (sleep 300 & sleep 300); fi\"\ntimeout = \"2s\"");
+    p.git(&["commit", "-qam", "a limit"]);
+    p.script("author", r#"if [ $item = PI-DM-010 ] && [ ! -f $FAKE/once ]; then touch $FAKE/once; req "$(first)" "be endless"; else cp .hobsmith/brief.md $FAKE/told-$item; rm -f $(grep -rl endless model/Requirements); req "$(first)" "do a thing for $item"; fi; finish"#);
+    let began = Instant::now();
+    let o = text(&p.run(&["drive"]));
+    assert!(began.elapsed() < Duration::from_secs(60), "{:?}: {o}", began.elapsed());
+    let told = std::fs::read_to_string(p.path("fake/told-PI-DM-010")).unwrap_or_else(|_| panic!("{o}"));
+    assert!(told.contains("Hobsmith stopped it: it had not ended after 2 s"), "{told}");
+    assert!(done(&p.root(), "PI-DM-010") && done(&p.root(), "PI-DM-011") && !p.requirements().contains("endless"), "{o}");
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

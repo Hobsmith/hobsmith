@@ -247,6 +247,9 @@ pub struct Check {
     pub environment: Option<String>,
     #[serde(default)]
     pub agent_may_run: bool,
+    /// How long it may take, such as `10m`; an hour, if not given. Then it is stopped, and has failed.
+    #[serde(default)]
+    pub timeout: Option<String>,
     #[serde(default)]
     /// The test reports its command writes: the file, `-` for what it prints, and the format (ADR-SMT-045).
     pub reports: BTreeMap<String, String>,
@@ -254,6 +257,25 @@ pub struct Check {
     pub profile: Option<String>,
     #[serde(default)]
     pub template: Option<String>,
+}
+
+/// How long a check may take, if it does not say.
+pub const CHECK_LIMIT: std::time::Duration = std::time::Duration::from_secs(3600);
+/// How long a script may take that decides whether an item starts, or says what is missing.
+pub const SCRIPT_LIMIT: std::time::Duration = std::time::Duration::from_secs(600);
+
+pub fn duration_words(d: std::time::Duration) -> String {
+    match d.as_secs() {
+        s if s >= 3600 && s % 3600 == 0 => format!("{} h", s / 3600),
+        s if s >= 60 && s % 60 == 0 => format!("{} min", s / 60),
+        s => format!("{s} s"),
+    }
+}
+
+impl Check {
+    pub fn limit(&self) -> std::time::Duration {
+        self.timeout.as_deref().and_then(parse_duration).unwrap_or(CHECK_LIMIT)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -598,6 +620,7 @@ pub struct Containment {
 #[serde(deny_unknown_fields)]
 pub struct Ecosystem {
     pub adapter: String,
+    #[serde(default)]
     pub signin: String,
     /// The agent's program: a path (`~/` is the home folder) or a name looked up on PATH. Without
     /// it the adapter's own default is used (`claude`; `~/.opencode/bin/opencode`, else `opencode`).
@@ -790,6 +813,15 @@ impl Config {
         let idle: Vec<String> = c.check.iter().filter(|(_, x)| x.sort != CheckSort::Command).map(|(n, x)| format!("check `{n}` with `sort = \"{}\"`", if x.sort == CheckSort::Agent { "agent" } else { "person" })).collect();
         if !idle.is_empty() {
             out.push(Problem { file: "hobsmith/components.toml".into(), message: format!("{} does nothing: agents and people judge as steps of the workflow; it can go", idle.join(", ")) });
+        }
+        for (name, _) in c.environment.iter().filter(|(_, e)| e.setup.as_deref().is_some_and(|s| !s.trim().is_empty())) {
+            out.push(Problem { file: "hobsmith/components.toml".into(), message: format!("`setup` of environment `{name}` does nothing: put what has to come first into `run` of the check, as in `npm ci && npm test`") });
+        }
+        if c.check.values().any(|x| x.agent_may_run) {
+            out.push(Problem { file: "hobsmith/components.toml".into(), message: "`agent_may_run` does nothing: the brief names every check, and an agent with a shell may run it; the lines can go".into() });
+        }
+        if c.component.values().any(|x| x.implements.is_some()) {
+            out.push(Problem { file: "hobsmith/components.toml".into(), message: "`implements` does nothing; the lines can go".into() });
         }
         if !c.rigour.is_empty() || c.component.values().any(|x| x.rigour.is_some()) {
             out.push(Problem { file: "hobsmith/components.toml".into(), message: "`rigour` does nothing: a step of the workflow names its checks; the lines can go".into() });
@@ -1198,6 +1230,9 @@ impl Config {
             match check.sort {
                 CheckSort::Command if check.run.as_deref().unwrap_or("").trim().is_empty() => {
                     add("components.toml", format!("command check `{name}` has no `run` command"));
+                }
+                _ if check.timeout.as_deref().is_some_and(|t| parse_duration(t).is_none()) => {
+                    add("components.toml", format!("check `{name}`: `timeout` is not a duration such as 10m or 2h"));
                 }
                 _ => {}
             }

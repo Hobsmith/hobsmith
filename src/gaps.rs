@@ -173,11 +173,15 @@ fn ask(cfg: &Config, all: &[Element], rule: &Gap) -> Result<Vec<Found>> {
 
 /// A script of the product's answers with a JSON list of `{"id": "...", "name": "..."}`.
 fn ask_script(cfg: &Config, script: &str) -> Result<Vec<Found>> {
-    let out = std::process::Command::new("sh").arg("-c").arg(script).current_dir(&cfg.root).output().with_context(|| format!("running `{script}`"))?;
-    if !out.status.success() {
-        bail!("`{script}` failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    let mut cmd = std::process::Command::new("sh");
+    cmd.arg("-c").arg(script).current_dir(&cfg.root);
+    let (ok, out, err) = crate::workspace::within(cmd, crate::config::SCRIPT_LIMIT).with_context(|| format!("running `{script}`"))?;
+    match ok {
+        Some(true) => {}
+        Some(false) => bail!("`{script}` failed: {}", err.trim()),
+        None => bail!("`{script}` was stopped: it had not ended after {}", crate::config::duration_words(crate::config::SCRIPT_LIMIT)),
     }
-    serde_json::from_slice(&out.stdout).with_context(|| format!("`{script}` did not print a JSON list of {{\"id\", \"name\"}}"))
+    serde_json::from_str(&out).with_context(|| format!("`{script}` did not print a JSON list of {{\"id\", \"name\"}}"))
 }
 
 /// What every rule of the project finds.

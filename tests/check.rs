@@ -234,10 +234,10 @@ fn settings_that_do_nothing_are_named_and_break_nothing() {
     run(&["init", "--name", "Idle", "--prefix", "ID", "--agent", "opencode"]);
     assert!(!run(&["check"]).contains("does nothing"), "{}", run(&["check"]));
     let f = t.path().join("hobsmith/components.toml");
-    let was = std::fs::read_to_string(&f).unwrap().replace("[component.model]\n", "[component.model]\nrigour = \"standard\"\n");
+    let was = std::fs::read_to_string(&f).unwrap().replace("[component.model]\n", "[component.model]\nrigour = \"standard\"\nimplements = \"A::B\"\n").replace("[environment.host]\n", "[environment.host]\nsetup = \"make\"\n");
     std::fs::write(&f, was + "\n[check.owner-review]\nsort = \"person\"\n\n[check.old]\nsort = \"command\"\nrun = \"true\"\n\n[rigour.standard]\nchecks = [\"model-valid\"]\n").unwrap();
     let o = run(&["check"]);
-    assert!(o.contains("check `owner-review` with `sort = \"person\"` does nothing") && o.contains("`rigour` does nothing") && !o.contains("components.toml: check `old`"), "{o}");
+    assert!(o.contains("check `owner-review` with `sort = \"person\"` does nothing") && o.contains("`rigour` does nothing") && o.contains("`setup` of environment `host` does nothing") && o.contains("`implements` does nothing") && !o.contains("components.toml: check `old`"), "{o}");
     assert!(!o.contains("FAIL  hobsmith/components.toml"), "{o}");
 }
 
