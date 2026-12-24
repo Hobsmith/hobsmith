@@ -1805,6 +1805,15 @@ fn a_result_that_takes_a_persons_decision_is_refused() {
     std::fs::write(&item, "---\ntype: PlanningItem\nid: PI-DM-011\nname: Asks\nstatus: draft\nitemType: task\nquestions:\n  - id: Q1\n    text: Which?\n    status: open\n---\n\nText.\n").unwrap();
     p.git(&["add", "."]);
     p.git(&["commit", "-qm", "more"]);
+    // An item with an open question is not started by hand either.
+    p.write_item("PI-DM-012", "Write a requirement.");
+    let f = p.root().join("model/Plan/PI-DM-012.md");
+    let t = std::fs::read_to_string(&f).unwrap().replace("itemType: task\n", "itemType: task\nquestions:\n  - id: Q1\n    text: Which?\n    status: open\n");
+    std::fs::write(&f, t).unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "asks"]);
+    let o = text(&p.run(&["run", "PI-DM-012"]));
+    assert!(o.contains("a person has to answer PI-DM-012#Q1 first") && p.calls("author") == 0, "{o}");
     // First it takes three decisions with its own hand; told of it, it leaves them.
     p.script(
         "author",

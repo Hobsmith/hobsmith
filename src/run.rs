@@ -116,6 +116,11 @@ pub fn run_item(cfg: &Config, local: &Local, journal: &Journal, item: &str, prog
     let (lead_role, lead_profile) = (lead.role.clone().unwrap_or_else(|| "author".into()), lead.profile.clone().context("the workflow's lead agent has no profile")?);
     let e = client.call("get_element", json!({"ref": item, "detail": true}))?;
     let body = crate::acceptance::item_text(&e);
+    // The drive never offers such an item; a run by hand has to look.
+    let open: Vec<&str> = e.pointer("/frontmatter/questions").and_then(Value::as_array).into_iter().flatten().filter(|q| q["status"] == "open").filter_map(|q| q["id"].as_str()).collect();
+    if !open.is_empty() {
+        return Ok(waiting(format!("a person has to answer {} first", open.iter().map(|q| format!("{item}#{q}")).collect::<Vec<_>>().join(", "))));
+    }
     let labels = labels_of(&e);
 
     let resumed = Walk::resume(cfg, item, &kind_name, &body, &graph.start, |n| graph.node(n).is_some());
