@@ -21,9 +21,19 @@ Feature: Limits
     Then the agent and its child are no longer running
     And the attempt is classified as limit reached
 
-  Scenario: The token limit stops the agent
-    Given a stub agent whose reported usage exceeds the token limit
-    When the usage is received
+  Scenario: Silence stops the agent
+    Given a stub agent that prints nothing
+    When the time of silence that its profile allows has passed
     Then the agent is stopped
     And the attempt is classified as limit reached
+
+  Scenario: A session whose context is full hands over
+    Given a profile that says at how many tokens a session hands over
+    When the session has reached them
+    Then it writes a note, and a fresh session goes on from it
+
+  Scenario: The files are kept
+    Given an attempt that is stopped at its limit with files written
+    When the next attempt starts
+    Then it goes on from these files
 ```
