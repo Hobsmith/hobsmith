@@ -93,10 +93,27 @@ impl Journal {
         let db = Connection::open(path).with_context(|| format!("opening journal {}", path.display()))?;
         // Several `hobsmith run`s may share the journal.
         db.busy_timeout(std::time::Duration::from_secs(30))?;
-        db.pragma_update(None, "journal_mode", "WAL")?;
+        // It stays so in the file. Setting it does not wait for another that has the journal open, so it is asked first.
+        let mode = || db.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0));
+        for tries in 0.. {
+            if mode()? == "wal" {
+                break;
+            }
+            match db.pragma_update(None, "journal_mode", "WAL") {
+                Err(e) if tries >= 300 => return Err(e.into()),
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Ok(()) => {}
+            }
+        }
         let j = Journal { db, events: path.parent().map(|d| d.join(crate::events::FILE)) };
         j.migrate()?;
         Ok(j)
+    }
+
+    /// Begin to write. A transaction that only reads at first is refused at once, without waiting, when another wrote
+    /// meanwhile; one that is to write from the start waits its turn.
+    fn write(&self) -> rusqlite::Result<rusqlite::Transaction<'_>> {
+        rusqlite::Transaction::new_unchecked(&self.db, rusqlite::TransactionBehavior::Immediate)
     }
 
     pub fn in_memory() -> Result<Journal> {
@@ -193,7 +210,7 @@ impl Journal {
     /// Take events in that were not there before (`key`, title, the whole event), with the program's state, both
     /// or neither. Returns how many are new.
     pub fn take_events(&self, source: &str, task: &str, events: &[(String, String, serde_json::Value)], state: Option<&serde_json::Value>) -> Result<usize> {
-        let tx = self.db.unchecked_transaction()?;
+        let tx = self.write()?;
         let mut n = 0;
         for (key, title, payload) in events {
             n += tx.execute("INSERT OR IGNORE INTO incoming (source, key, title, payload, task) VALUES (?1, ?2, ?3, ?4, ?5)", params![source, key, title, payload.to_string(), task])?;
@@ -538,8 +555,7 @@ impl Journal {
     /// ever reserved, so that ids are never handed out twice. One transaction, so parallel runs
     /// sharing the journal get disjoint blocks.
     pub fn reserve(&self, item: &str, prefix: &str, highest_in_use: u64, count: u64) -> Result<Reservation> {
-        let tx = self.db.unchecked_transaction()?;
-        tx.execute_batch("SELECT 1")?;
+        let tx = self.write()?;
         let reserved: Option<i64> = tx.query_row("SELECT MAX(last) FROM reservation WHERE prefix = ?1", [prefix], |r| r.get(0))?;
         let first = highest_in_use.max(reserved.unwrap_or(0) as u64) + 1;
         let last = first + count - 1;
@@ -601,6 +617,23 @@ mod tests {
 
     fn new(item: &str) -> NewAttempt {
         NewAttempt { item: item.into(), step: "author".into(), profile: "p".into(), ecosystem: "e".into(), model: "m".into(), prompt_version: "t1".into(), base_commit: "abc".into() }
+    }
+
+    #[test]
+    fn many_at_once_wait_for_each_other() {
+        let t = tempfile::tempdir().unwrap();
+        let path = t.path().join("journal.sqlite");
+        let all: Vec<u64> = std::thread::scope(|s| {
+            let runs: Vec<_> = (0..6)
+                .map(|n| {
+                    let path = &path;
+                    s.spawn(move || (0..60).map(|_| Journal::open(path).unwrap().reserve(&format!("I{n}"), "PI-X", 0, 1).unwrap().first).collect::<Vec<_>>())
+                })
+                .collect();
+            runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
+        });
+        let distinct: std::collections::BTreeSet<u64> = all.iter().copied().collect();
+        assert_eq!((all.len(), distinct.len()), (360, 360), "no id twice, and none refused");
     }
 
     #[test]
