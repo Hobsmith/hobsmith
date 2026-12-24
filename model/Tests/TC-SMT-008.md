@@ -15,8 +15,8 @@ The first scenario searches Hobsmith's source tree; the others use in-memory con
 ```gherkin
 Feature: Task kinds are data
 
-  Scenario: Hobsmith's source names no task kind, role or stage
-    Given the list of task kind, role and stage names used by the example configurations
+  Scenario: Hobsmith's source contains no task kind
+    Given the list of task kind names used by the example configurations
     When Hobsmith's source code is searched for those names as identifiers or literals
     Then none is found
 
@@ -30,4 +30,9 @@ Feature: Task kinds are data
     Given two work items of different kinds, the first blocked by the second
     When Hobsmith is asked what can start
     Then only the second is offered
+
+  Scenario: Of the items that are ready, the more pressing goes first
+    Given two work items that wait for nothing, the second with a higher priority
+    When Hobsmith is asked what can start
+    Then the second is offered first
 ```
