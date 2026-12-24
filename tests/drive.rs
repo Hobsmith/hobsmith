@@ -1852,6 +1852,8 @@ while IFS= read -r l; do
   echo '{"status": "finished", "summary": "did it", "notes": ""}' > .hobsmith/result.json
   echo '{"type":"result","is_error":false,"total_cost_usd":0.0'$n',"usage":{"input_tokens":1,"output_tokens":10}}'
 done
+# It waits for something in the background, and shows signs of life.
+if [ -f "$FAKE/lingers" ]; then for i in $(seq 400); do echo '{"type":"keep_alive"}'; sleep .3; done; fi
 "#;
 
 #[test]
@@ -1867,12 +1869,15 @@ fn a_note_reaches_an_agent_that_takes_messages_while_it_works() {
     std::fs::write(&f, format!("{t}\n[ecosystem.claude]\nadapter = \"claude-code\"\nsignin = \"none\"\nprogram = \"{}\"\n", p.path("claude").display())).unwrap();
     p.git(&["commit", "-qam", "another agent"]);
     p.script("reviewer", r#"cp .hobsmith/brief.md "$FAKE/reviewer.md"; judge pass"#);
+    std::fs::write(p.path("fake/lingers"), "").unwrap();
     let _d = p.start(&["drive", "--stay"]);
     p.wait("the author", || p.path("fake/writing").exists());
     let o = text(&p.run(&["note", "PI-DM-010", "It shall be blue.", "--by", "ann"]));
     assert!(o.contains("its author is told now"), "{o}");
     std::fs::write(p.path("fake/go"), "").unwrap();
+    let begun = Instant::now();
     p.wait("the end", || p.log().contains("PI-DM-010: done"));
+    assert!(begun.elapsed() < Duration::from_secs(60), "nobody waits for what lingers: {:?}", begun.elapsed());
     let heard = std::fs::read_to_string(p.path("fake/heard")).unwrap();
     assert_eq!(heard.lines().count(), 2, "{heard}");
     assert!(heard.lines().nth(1).unwrap().contains("A note of ann") && heard.contains("It shall be blue."));

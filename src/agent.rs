@@ -153,6 +153,10 @@ pub struct Talks {
     pub done: fn(&str) -> Option<bool>,
 }
 
+/// How long an agent that is done, and was told that nothing more comes, may take to end. It may still wait for something that it
+/// had started in the background, which nobody waits for.
+const END_GRACE: Duration = Duration::from_secs(15);
+
 /// How long an agent that is done may take to take up a note that it was handed.
 const NOTE_GRACE: Duration = Duration::from_secs(60);
 
@@ -196,6 +200,8 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
     };
     // Messages it was handed, the brief first, and those that it took up; and since when it is done.
     let (mut handed, mut took, mut rests_since) = (1usize, 0usize, None::<Instant>);
+    // Since when its input is closed after it was done well, and whether it was ended after that.
+    let (mut over_since, mut over) = (None::<Instant>, false);
     let (tx, rx) = mpsc::channel::<String>();
     let out = child.stdout.take().context("agent stdout")?;
     let err = child.stderr.take().context("agent stderr")?;
@@ -236,7 +242,9 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
                             t.session.close(false);
                             input = None;
                         }
-                        None => rests_since = None,
+                        // A new turn began. Other lines, such as signs of life, say nothing.
+                        None if (t.taken)(&l) => rests_since = None,
+                        None => {}
                     }
                 }
                 if !keep(&l) {
@@ -259,6 +267,7 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
                 let all = took >= handed;
                 if (all || since.elapsed() > NOTE_GRACE) && t.session.close(all) {
                     input = None;
+                    over_since = Some(Instant::now());
                 }
             }
         }
@@ -271,7 +280,8 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
             paused = (p.wanted)() && !timed_out && !went_silent;
             pause = None;
         }
-        if timed_out || went_silent || paused || filled {
+        over = over_since.is_some_and(|s| s.elapsed() > END_GRACE);
+        if timed_out || went_silent || paused || filled || over {
             // SAFETY: signalling our own child's process group.
             unsafe { libc::kill(-pgid, libc::SIGTERM) };
             std::thread::sleep(Duration::from_secs(2));
@@ -282,7 +292,7 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
     let status = child.wait();
     crate::lock::unregister_agent(pgid);
     let status = status?;
-    Ok(Supervised { success: status.success() && !timed_out && !went_silent && !paused && !filled, timed_out, went_silent, paused, full: filled, lines })
+    Ok(Supervised { success: (status.success() || over) && !timed_out && !went_silent && !paused && !filled, timed_out, went_silent, paused, full: filled, lines })
 }
 
 /// Read the result file the brief asked for, if it is there and readable.
@@ -391,9 +401,7 @@ impl ClaudeCode {
             "--settings",
             &settings.to_string(),
         ]);
-        if req.author_of.is_some() {
-            c.args(["--input-format", "stream-json", "--replay-user-messages"]);
-        }
+        c.args(["--input-format", "stream-json", "--replay-user-messages"]);
         for d in &req.read_only_dirs {
             c.arg("--add-dir").arg(d);
         }
@@ -452,7 +460,9 @@ impl Adapter for ClaudeCode {
         let _ = std::fs::remove_file(&req.result_path);
         let mut cmd = Self::command(req);
         crate::sandbox::guard_signals(&mut cmd);
-        let talks = req.author_of.as_deref().map(Self::talks);
+        // Only the notes on an item have its name; for every other session nobody has any.
+        let name = req.author_of.clone().unwrap_or_else(|| req.log_path.display().to_string());
+        let talks = Some(Self::talks(&name));
         let sup = supervise_keeping(cmd, &req.brief, &req.log_path, req.time_limit, req.silence_limit, |_| true, None, None, false, talks.as_ref())?;
         let result = read_result(&req.result_path);
         let (exit, detail) = classify(&sup, result.as_ref());
