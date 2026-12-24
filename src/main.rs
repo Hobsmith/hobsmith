@@ -51,14 +51,17 @@ enum PluginCmd {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Create the top-level repository layout here. Never overwrites a file.
+    /// Set a project up here, with the coding agent that is on this machine. Never overwrites a file.
     Init {
-        /// Product name.
+        /// The project's name; the folder's, if not given.
         #[arg(long)]
-        name: String,
-        /// Id prefix for model elements, such as EX.
+        name: Option<String>,
+        /// What the ids of model elements begin with, such as EX; made from the name, if not given.
         #[arg(long)]
-        prefix: String,
+        prefix: Option<String>,
+        /// The coding agent: claude, opencode, copilot, pi, antigravity or muse. The first that is here, if not given.
+        #[arg(long)]
+        agent: Option<String>,
     },
     /// Print the manual an LLM or a person can learn the tool from (ADR-SMT-032): the topics, one topic, or `all`; or write it as files with `--out`. Needs no product.
     Guide {
@@ -343,10 +346,28 @@ fn run(cli: &Cli) -> Result<i32> {
             }
             Ok(exit::SUCCESS)
         }
-        Cmd::Init { name, prefix } => {
-            let report = init::init(&here, name, prefix)?;
+        Cmd::Init { name, prefix, agent } => {
+            use hobsmith::agents;
+            let folder = here.canonicalize()?.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Product".into());
+            let name = name.clone().unwrap_or(folder);
+            let prefix = prefix.clone().unwrap_or_else(|| init::prefix_of(&name));
+            let found = match agent {
+                Some(a) => {
+                    let known = || agents::KNOWN.iter().map(|k| k.name).collect::<Vec<_>>().join(", ");
+                    let a = agents::Agent::by_name(a).with_context(|| format!("no agent `{a}`; Hobsmith knows {}", known()))?;
+                    let at = a.found();
+                    Some((a, at.clone().flatten(), at.is_some()))
+                }
+                None => agents::here().map(|(a, p)| (a, p, true)),
+            };
+            let report = init::init(&here, &name, &prefix)?;
+            let (a, program, is_here) = found.unwrap_or((agents::KNOWN[0], None, false));
+            let fresh = report.added.iter().any(|f| f == "hobsmith/profiles.toml");
+            if fresh {
+                std::fs::write(here.join("hobsmith/profiles.toml"), a.profiles(program.as_deref()))?;
+            }
             if cli.json {
-                println!("{}", json!({"shape": SHAPE, "added": report.added, "unchanged": report.unchanged}));
+                println!("{}", json!({"shape": SHAPE, "added": report.added, "unchanged": report.unchanged, "agent": fresh.then_some(a.name), "agent_is_here": is_here}));
             } else {
                 for a in &report.added {
                     println!("added      {a}");
@@ -354,7 +375,12 @@ fn run(cli: &Cli) -> Result<i32> {
                 for u in &report.unchanged {
                     println!("unchanged  {u}");
                 }
-                println!("\nNext: name your models in hobsmith/profiles.toml (`hobsmith guide setup` goes through all of it), run `hobsmith check`, and commit.");
+                if fresh {
+                    println!("\nagent      {}, with the model that it is set to{}", a.title, if is_here { "" } else { ". It is NOT here yet: install it, or name another with `hobsmith init --agent` after removing hobsmith/profiles.toml" });
+                    println!("           {}.", a.confined);
+                    println!("           Not signed in yet? {}.", a.sign_in);
+                }
+                println!("\nNext: `hobsmith check`, then `git add -A && git commit -m Begin`. `hobsmith guide setup` goes through all that can be set.");
             }
             Ok(exit::SUCCESS)
         }

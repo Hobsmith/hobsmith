@@ -44,12 +44,12 @@ installed (`claude`, `opencode`, `pi`, `agy`, `muse`)? Is a local model server r
 
 ## 3. Write the configuration
 
-1. `hobsmith init --name <Name> --prefix <PFX>`; read what it wrote. `init` leaves every profile's `model` empty
-   and `hobsmith check` FAILs until you set them; its same-model warnings name an empty model until then.
+1. `hobsmith init --name <Name> --prefix <PFX>`; read what it wrote. It sets both profiles to the first agent it finds (`--agent` names another), with an empty
+   `model`: the agent then takes the model that it is set to itself. That works as it is. Go on with what the person wants otherwise.
 2. `profiles.toml`: one ecosystem per tool, with `adapter` `claude-code`, `opencode`, `pi`, `antigravity`, `muse` or `copilot`; one containment
    per trust level (`local` for a local model server with `network = ["127.0.0.1:<port>"]`, `vendor` for
    a hosted service); one profile per role of agent you will need (at least an author and a **different**
-   reviewer). Set `model` to a name the tool accepts (`opencode models`, `pi --list-models`, `agy models`, `claude --help`). Set
+   reviewer). Leave `model` empty for the tool's own, or set it to a name the tool accepts (`opencode models`, `pi --list-models`, `agy models`, `claude --help`). Set
    `attempt_time` and `silence` generously for a slow local model; a small model needs more.
    To use a tool `init` did not set up (for example Claude Code for the reviewer), add its `[ecosystem.*]`
    (`adapter = "claude-code"`, `signin = "claude-subscription"`; the sign-in name is only a label) and a

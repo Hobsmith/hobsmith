@@ -636,6 +636,11 @@ impl Profile {
         self.hand_over_at.filter(|_| !self.hand_over_half || item.ends_with(['0', '2', '4', '6', '8']))
     }
 
+    /// The model in words: its name, or that the agent takes its own.
+    pub fn model_word(&self) -> &str {
+        if self.model.trim().is_empty() { "its own model" } else { &self.model }
+    }
+
     /// How many characters a brief may have, at four characters a token.
     pub fn brief_chars(&self) -> usize {
         (self.context_budget as f64 * self.brief_share * 4.0) as usize
@@ -1391,8 +1396,9 @@ impl Config {
             if !(p.brief_share > 0.0 && p.brief_share <= 1.0) {
                 add("profiles.toml", format!("{what} brief_share must be above 0 and at most 1"));
             }
-            if p.model.trim().is_empty() {
-                add("profiles.toml", format!("{what} has no model; set one the ecosystem offers"));
+            // Confined to one address, the agent cannot reach whatever else its user has set.
+            if p.model.trim().is_empty() && self.profiles.containment.get(&p.containment).is_some_and(|c| c.sandbox == "bwrap") {
+                add("profiles.toml", format!("{what} has no model, and runs in Hobsmith's sandbox, where the agent's own settings do not count; name the model"));
             }
             if p.attempts == 0 {
                 add("profiles.toml", format!("{what} attempts must be at least 1"));

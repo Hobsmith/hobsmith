@@ -607,7 +607,7 @@ program = "~/.local/bin/claude"
 
 [profile.author]
 ecosystem = "opencode"
-model = "llamacpp/qwen4-35b"      # what the tool names the model: `opencode models`, or `opus`/`sonnet` for Claude Code
+model = "llamacpp/qwen4-35b"      # what the tool names the model: `opencode models`, or `opus`/`sonnet` for Claude Code; "" for the one it is set to itself
 containment = "local"
 context_budget = 120000           # tokens the brief and work may use
 brief_share = 0.1                 # the share of that for the brief (skills may use half of it)

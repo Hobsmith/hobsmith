@@ -153,6 +153,14 @@ pub struct Talks {
     pub done: fn(&str) -> Option<bool>,
 }
 
+impl RunRequest {
+    /// The model as every agent's program takes it. Without one it takes the model that its user has set.
+    fn model_args(&self) -> Vec<String> {
+        let m = self.model.trim();
+        if m.is_empty() { vec![] } else { vec!["--model".into(), m.into()] }
+    }
+}
+
 /// How long an agent that is done, and was told that nothing more comes, may take to end. It may still wait for something that it
 /// had started in the background, which nobody waits for.
 const END_GRACE: Duration = Duration::from_secs(15);
@@ -396,11 +404,10 @@ impl ClaudeCode {
             "stream-json",
             "--verbose",
             "--no-session-persistence",
-            "--model",
-            &req.model,
             "--settings",
             &settings.to_string(),
         ]);
+        c.args(req.model_args());
         c.args(["--input-format", "stream-json", "--replay-user-messages"]);
         for d in &req.read_only_dirs {
             c.arg("--add-dir").arg(d);
@@ -490,7 +497,8 @@ impl OpenCode {
 
     /// The arguments that send `message`, to a session that is there or to a new one.
     fn args_for(req: &RunRequest, session: Option<&str>, message: &str) -> Vec<String> {
-        let mut a: Vec<String> = ["run", "--standalone", "--format", "json", "--archived", "--auto", "--model", &req.model].map(String::from).to_vec();
+        let mut a: Vec<String> = ["run", "--standalone", "--format", "json", "--archived", "--auto"].map(String::from).to_vec();
+        a.extend(req.model_args());
         if let Some(s) = session {
             a.extend(["--session".to_string(), s.to_string()]);
         }
@@ -771,7 +779,7 @@ pub struct Pi;
 impl Pi {
     fn command(req: &RunRequest, program: &Path, session: Option<&str>) -> Command {
         let mut cmd = Command::new(program);
-        cmd.args(["--mode", "json", "--offline", "--no-extensions", "--no-approve", "--model", &req.model]);
+        cmd.args(["--mode", "json", "--offline", "--no-extensions", "--no-approve"]).args(req.model_args());
         // Beside the logs, and not among the user's own sessions.
         if let Some(d) = req.log_path.parent() {
             cmd.arg("--session-dir").arg(d.join("pi-sessions"));
@@ -861,7 +869,7 @@ impl Antigravity {
     fn command(req: &RunRequest, program: &Path, session: Option<&str>, message: &str) -> (Command, String) {
         let mut cmd = Command::new(program);
         // `--no-server`: otherwise its tools run in a shared process that outlives this one.
-        cmd.args(["--no-server", "--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions", "--disable-slash-commands", "--model", &req.model]);
+        cmd.args(["--no-server", "--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions", "--disable-slash-commands"]).args(req.model_args());
         if let Some(s) = session {
             cmd.args(["--conversation", s]);
         }
@@ -951,7 +959,7 @@ impl Muse {
         let _ = prompt.parent().map(std::fs::create_dir_all);
         let _ = std::fs::write(&prompt, message);
         let mut cmd = Command::new(program);
-        cmd.args(["exec", "--json", "--yolo", "--disable-reminders", "--disable-request-user-input", "--no-foreign-personal-context", "--model", &req.model, "--prompt-file"]).arg(prompt);
+        cmd.args(["exec", "--json", "--yolo", "--disable-reminders", "--disable-request-user-input", "--no-foreign-personal-context"]).args(req.model_args()).arg("--prompt-file").arg(prompt);
         if let Some(s) = session {
             cmd.args(["--session-id", s]);
         }
@@ -1033,7 +1041,7 @@ impl Copilot {
     pub fn command(req: &RunRequest, hobsmith: &Path) -> Command {
         let mut c = Command::new(req.program.clone().unwrap_or_else(|| PathBuf::from("copilot")));
         c.current_dir(&req.workdir).env("PWD", &req.workdir).env("COPILOT_AUTO_UPDATE", "false");
-        c.args(["--model", &req.model, "--output-format", "json", "--no-ask-user", "--no-color", "--disable-builtin-mcps"]);
+        c.args(req.model_args()).args(["--output-format", "json", "--no-ask-user", "--no-color", "--disable-builtin-mcps"]);
         // The sign-in is for Copilot itself, not for the commands its agent runs.
         c.args(["--secret-env-vars", "COPILOT_GITHUB_TOKEN,GH_TOKEN,GITHUB_TOKEN"]);
         c.arg("--usage-output-file").arg(Self::usage_path(req));

@@ -51,6 +51,17 @@ pub const FILES: &[(&str, &str)] = &[
     ("AGENTS.md", "# Map for agents\n\n- The Syscribe model in `model/` is the source of truth. Start with\n  `syscribe -m model context <PI-id>` for the work item you were given.\n- Factory configuration is in `hobsmith/`; do not change it.\n"),
 ];
 
+/// A prefix for ids, made from a project's name: the first letters of its words, or of its one word.
+pub fn prefix_of(name: &str) -> String {
+    let words: Vec<String> = name.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_ascii_uppercase).collect();
+    let p: String = match words.as_slice() {
+        [] => String::new(),
+        [one] => one.chars().take(3).collect(),
+        many => many.iter().filter_map(|w| w.chars().next()).take(4).collect(),
+    };
+    if p.is_empty() || p.chars().next().is_some_and(|c| c.is_ascii_digit()) { format!("P{p}") } else { p }
+}
+
 /// Create the layout under `root`. `name` is the product name and `prefix` its id prefix.
 pub fn init(root: &Path, name: &str, prefix: &str) -> Result<InitReport> {
     if prefix.is_empty() || !prefix.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
@@ -76,6 +87,12 @@ pub fn init(root: &Path, name: &str, prefix: &str) -> Result<InitReport> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prefix_comes_from_the_name() {
+        let of = |n: &str| prefix_of(n);
+        assert_eq!([of("Demo"), of("my-web-shop"), of("a"), of("2048"), of("été 24"), of("...")], ["DEM", "MWS", "A", "P204", "T2", "P"]);
+    }
 
     #[test]
     fn creates_layout_then_changes_nothing() {

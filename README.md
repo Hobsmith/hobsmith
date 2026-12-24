@@ -41,11 +41,12 @@ In a git repository, new or old:
 
 ```sh
 hobsmith init --name Demo --prefix DM   # writes hobsmith/ and model/, and never overwrites a file
-hobsmith guide setup                    # what to set, step by step; written so that an AI assistant can do it with you
-hobsmith check                          # says what is still missing: the models in hobsmith/profiles.toml, first of all
+hobsmith check                          # says "configuration ok", or what is missing
 ```
 
-In `hobsmith/profiles.toml` you name your agent, its models and how it is confined. Go on when `hobsmith check` says "configuration ok".
+`init` takes the coding agent that is on your machine: Claude Code, OpenCode, Copilot CLI, Pi, Antigravity or Muse Code, in this order (`--agent` names another). It
+works as it is, with the model that the agent itself is set to. How the agent is confined stands in `hobsmith/profiles.toml`, and `init` tells you. All else that can be
+set: `hobsmith guide setup`, written so that an AI assistant can do it with you.
 
 Then say what you want, and what is to be done for it. A requirement:
 

@@ -849,12 +849,12 @@ impl Run<'_> {
                 step: role.clone(),
                 profile: profile_name.clone(),
                 ecosystem: profile.ecosystem.clone(),
-                model: profile.model.clone(),
+                model: profile.model_word().into(),
                 prompt_version: prompt_version(&template, &given),
                 base_commit: self.walk.base.clone(),
             })?;
             let log = self.cfg.state_dir().join("logs").join(format!("{}-{role}-{}.jsonl", self.item, attempt.number));
-            self.say(&format!("attempt {} with {profile_name} ({})", attempt.number, profile.model));
+            self.say(&format!("attempt {} with {profile_name} ({})", attempt.number, profile.model_word()));
             let mut req = run_request(self.cfg, profile, &w, text, log.clone(), self.ref_dirs.clone());
             let keeps = adapter.keeps_sessions(&req.sandbox);
             // Only the lead: a note may ask for what a later author, such as a designer, is not to change.
@@ -1027,7 +1027,7 @@ impl Run<'_> {
             notes.extend(left.iter().map(|(what, why)| format!("Left out: {what}. {why}")));
             notes.extend(lacks.iter().map(|l| format!("Missing, says Hobsmith, and the author gives no reason: {l}.")));
             let notes = notes.into_iter().filter(|n| !n.is_empty()).collect::<Vec<_>>().join("\n");
-            let author = Author { summary: field("summary"), notes, attempt: attempt.number as u32, profile: profile_name.clone(), model: profile.model.clone(), prompt: brief::version(&template), acceptance: answers };
+            let author = Author { summary: field("summary"), notes, attempt: attempt.number as u32, profile: profile_name.clone(), model: profile.model_word().into(), prompt: brief::version(&template), acceptance: answers };
             let commit = self.keep(&w, &format!("attempt {} (provisional)", attempt.number))?;
             end(out.exit.as_str(), Some(&commit))?;
             self.walk.author = Some(author);

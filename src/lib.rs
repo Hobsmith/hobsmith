@@ -3,6 +3,7 @@
 
 pub mod acceptance;
 pub mod agent;
+pub mod agents;
 pub mod complete;
 pub mod config;
 pub mod confine;

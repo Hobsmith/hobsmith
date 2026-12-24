@@ -9,10 +9,13 @@ fn a_sandbox_that_does_not_work_here_is_said_before_the_first_run() {
         let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).output().unwrap();
         String::from_utf8_lossy(&o.stdout).into_owned()
     };
-    run(&["init", "--name", "Demo", "--prefix", "DM"]);
+    run(&["init", "--name", "Demo", "--prefix", "DM", "--agent", "opencode"]);
+    // What `init` writes works as it is; this is the way to confine it, with a model on this machine.
+    let p = t.path().join("hobsmith/profiles.toml");
+    let lines = std::fs::read_to_string(&p).unwrap().replace("sandbox = \"none\"", "sandbox = \"bwrap\"").replace("network = \"vendor\"", "network = [\"127.0.0.1:8080\"]");
+    std::fs::write(&p, lines.lines().filter(|l| !l.starts_with("program")).map(|l| l.to_string() + "\n").collect::<String>()).unwrap();
     let said = |o: &str| o.contains("runs in the sandbox `bwrap`, and that does not work on this machine");
     assert_eq!(said(&run(&["check"])), !hobsmith::sandbox::bwrap_works());
-    let p = t.path().join("hobsmith/profiles.toml");
     std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace("sandbox = \"bwrap\"", "sandbox = \"none\"")).unwrap();
     assert!(!said(&run(&["check"])));
     // An agent that is not here is named; one line tells of the common model; a repository without a commit is said to be one.
@@ -46,7 +49,7 @@ fn the_page_goes_on_when_nobody_reads_what_it_prints() {
         c.current_dir(t.path()).env("XDG_STATE_HOME", t.path().join("state")).env("XDG_CONFIG_HOME", t.path().join("config")).env_remove("HOBSMITH_AGENT");
         c
     };
-    assert!(command().args(["init", "--name", "Demo", "--prefix", "DM"]).output().unwrap().status.success());
+    assert!(command().args(["init", "--name", "Demo", "--prefix", "DM", "--agent", "opencode"]).output().unwrap().status.success());
     let p = t.path().join("hobsmith/profiles.toml");
     std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace("model = \"\"", "model = \"fake/model\"")).unwrap();
     let (nobody, out) = std::io::pipe().unwrap();
@@ -64,7 +67,7 @@ fn a_reader_who_has_enough_is_no_crash() {
     let t = tempfile::tempdir().unwrap();
     assert!(Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
     let run = |args: &[&str], out: std::process::Stdio| Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).stdout(out).stderr(std::process::Stdio::piped()).spawn().unwrap().wait_with_output().unwrap();
-    assert!(run(&["init", "--name", "Demo", "--prefix", "DM"], std::process::Stdio::null()).status.success());
+    assert!(run(&["init", "--name", "Demo", "--prefix", "DM", "--agent", "opencode"], std::process::Stdio::null()).status.success());
     for args in [&["guide", "all"][..], &["check"]] {
         let (nobody, out) = std::io::pipe().unwrap();
         drop(nobody);
@@ -85,7 +88,7 @@ fn a_namesake_does_not_get_the_state_of_another() {
             c.current_dir(&d).env("XDG_STATE_HOME", t.path().join("state")).env("XDG_CONFIG_HOME", t.path().join("config")).env_remove("HOBSMITH_AGENT");
         };
         let mut c = Command::new(env!("CARGO_BIN_EXE_hobsmith"));
-        set(c.args(["init", "--name", "Demo", "--prefix", "DM"]));
+        set(c.args(["init", "--name", "Demo", "--prefix", "DM", "--agent", "opencode"]));
         assert!(c.output().unwrap().status.success());
         let p = d.join("hobsmith/profiles.toml");
         std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace("model = \"\"", "model = \"fake/model\"")).unwrap();
@@ -127,7 +130,7 @@ fn a_project_can_ask_that_nobody_judges_with_the_authors_model() {
         format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
     };
     assert!(Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
-    run(&["init", "--name", "Judged", "--prefix", "JD"]);
+    run(&["init", "--name", "Judged", "--prefix", "JD", "--agent", "opencode"]);
     let (project, profiles) = (t.path().join("hobsmith/project.toml"), t.path().join("hobsmith/profiles.toml"));
     let was = std::fs::read_to_string(&profiles).unwrap();
     let models = |author: &str, reviewer: &str| {
@@ -166,7 +169,7 @@ fn work_begins_only_with_programs_it_can_work_with_and_their_versions_are_kept()
         let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).env("PATH", &path).env("XDG_STATE_HOME", t.path().join("state")).env_remove("HOBSMITH_AGENT").output().unwrap();
         (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
     };
-    run(&["init", "--name", "Tooled", "--prefix", "TL"]);
+    run(&["init", "--name", "Tooled", "--prefix", "TL", "--agent", "opencode"]);
     let p = t.path().join("hobsmith/profiles.toml");
     std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace("model = \"\"", "model = \"fake/model\"").replace("sandbox = \"bwrap\"", "sandbox = \"none\"")).unwrap();
     git(&["add", "hobsmith", "model"]);
@@ -199,14 +202,14 @@ fn a_kind_is_worked_on_only_under_the_levels_that_it_allows() {
         format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
     };
     assert!(Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
-    run(&["init", "--name", "Levels", "--prefix", "LV"]);
+    run(&["init", "--name", "Levels", "--prefix", "LV", "--agent", "opencode"]);
     let edit = |f: &str, a: &str, b: &str| {
         let f = t.path().join("hobsmith").join(f);
         let was = std::fs::read_to_string(&f).unwrap();
         assert!(was.contains(a), "{a}: {was}");
         std::fs::write(&f, was.replacen(a, b, 1)).unwrap();
     };
-    let said = "allows only the containment `mine`, and `review` runs profile `reviewer` under `local`";
+    let said = "allows only the containment `mine`, and `review` runs profile `reviewer` under `agent`";
     edit("kinds.toml", "[kind.model-work]\n", "[kind.model-work]\ncontainment = [\"mine\"]\n");
     let o = run(&["check"]);
     assert!(o.contains(&format!("kind `model-work` {said}")), "{o}");
@@ -216,6 +219,46 @@ fn a_kind_is_worked_on_only_under_the_levels_that_it_allows() {
     assert!(!run(&["check"]).contains("allows only"));
     edit("components.toml", "[component.model]\n", "[component.model]\ncontainment = [\"mine\"]\n");
     assert!(run(&["check"]).contains(&format!("component `model`, which kind `model-work` may change, {said}")), "{}", run(&["check"]));
-    edit("components.toml", "containment = [\"mine\"]", "containment = [\"local\"]");
+    edit("components.toml", "containment = [\"mine\"]", "containment = [\"agent\"]");
     assert!(!run(&["check"]).contains("allows only"), "{}", run(&["check"]));
+}
+
+#[test]
+fn a_new_project_works_with_the_agent_that_is_here() {
+    let t = tempfile::tempdir().unwrap();
+    let (at, home) = (t.path().join("my-web-shop"), t.path().join("home"));
+    std::fs::create_dir_all(&at).unwrap();
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(&at).status().unwrap().success());
+    let run = |args: &[&str]| {
+        let path = format!("{}:/usr/bin:/bin", home.join("bin").display());
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(&at).env("HOME", &home).env("PATH", path).env("XDG_STATE_HOME", t.path().join("state")).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    };
+    let put = |p: &str| {
+        let p = home.join(p);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, "#!/bin/sh\necho 1.0\n").unwrap();
+        assert!(Command::new("chmod").arg("+x").arg(&p).status().unwrap().success());
+    };
+    let profiles = at.join("hobsmith/profiles.toml");
+    let o = run(&["init"]);
+    assert!(o.contains("agent      Claude Code") && o.contains("It is NOT here yet"), "{o}");
+    std::fs::remove_file(&profiles).unwrap();
+    // OpenCode where its installer puts it, which is on no PATH yet; the name and the prefix come from the folder.
+    put(".opencode/bin/opencode");
+    let o = run(&["init"]);
+    assert!(o.contains("agent      OpenCode, with the model that it is set to\n"), "{o}");
+    assert!(std::fs::read_to_string(&profiles).unwrap().contains("program = \"~/.opencode/bin/opencode\""));
+    let project = std::fs::read_to_string(at.join("hobsmith/project.toml")).unwrap();
+    assert!(project.contains("name = \"my-web-shop\"") && project.contains("id_prefix = \"MWS\""), "{project}");
+    let o = run(&["check"]);
+    assert!(!o.contains("profiles.toml: ") || !o.contains("error"), "{o}");
+    // What is there stays; of two agents Claude Code is taken, and one can say which.
+    put("bin/claude");
+    assert!(!run(&["init"]).contains("agent "));
+    std::fs::remove_file(&profiles).unwrap();
+    assert!(run(&["init"]).contains("agent      Claude Code, with"));
+    std::fs::remove_file(&profiles).unwrap();
+    assert!(run(&["init", "--agent", "opencode"]).contains("agent      OpenCode"));
+    assert!(run(&["init", "--agent", "nix"]).contains("Hobsmith knows claude, opencode, copilot"));
 }

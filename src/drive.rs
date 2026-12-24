@@ -400,13 +400,13 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                         step: step.into(),
                         profile: pname.clone(),
                         ecosystem: pprofile.ecosystem.clone(),
-                        model: pprofile.model.clone(),
+                        model: pprofile.model_word().into(),
                         prompt_version: prompt_version(&template, &given),
                         base_commit: base.clone(),
                     })?;
                     last_attempt = attempt.number;
                     let log = cfg.state_dir().join("logs").join(format!("{goal}-{step}-{}.jsonl", attempt.number));
-                    progress(&format!("{goal}: {} attempt {} with {} ({})", if scout.is_some() { "scouting" } else { "planning" }, attempt.number, pname, pprofile.model));
+                    progress(&format!("{goal}: {} attempt {} with {} ({})", if scout.is_some() { "scouting" } else { "planning" }, attempt.number, pname, pprofile.model_word()));
                     let mut req = run_request(cfg, pprofile, &ws, text, log.clone(), ref_dirs.clone());
                     req.answers = true;
                     if let Some((p, s, message)) = go_on.take()
@@ -1082,12 +1082,12 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
             step: review.role.clone(),
             profile: review.profile.clone(),
             ecosystem: profile.ecosystem.clone(),
-            model: profile.model.clone(),
+            model: profile.model_word().into(),
             prompt_version: prompt_version(&template, &s.skills),
             base_commit: s.commit.into(),
         })?;
         let log = cfg.state_dir().join("logs").join(format!("{}-{}-{}.jsonl", s.item, review.role, attempt.number));
-        progress(&format!("{}: {} {} with {} ({})", s.item, review.role, attempt.number, review.profile, profile.model));
+        progress(&format!("{}: {} {} with {} ({})", s.item, review.role, attempt.number, review.profile, profile.model_word()));
         let mut req = run_request(cfg, profile, &ws, text, log.clone(), ref_dirs.to_vec());
         req.result_path = ws.dir.join(REVIEW_FILE);
         if reviews && adapter.keeps_sessions(&req.sandbox) {
@@ -1312,7 +1312,7 @@ pub fn ask_role(cfg: &Config, _local: &Local, journal: &Journal, item: &str, ite
         step: format!("ask-{role}"),
         profile: r.profile.clone(),
         ecosystem: profile.ecosystem.clone(),
-        model: profile.model.clone(),
+        model: profile.model_word().into(),
         prompt_version: prompt_version(&template, &given),
         base_commit: base.clone(),
     })?;
