@@ -1171,7 +1171,7 @@ impl Config {
             }
         }
         if self.project.layout.version < LAYOUT_VERSION {
-            add("project.toml", format!("layout version {} is older than {}; run `hobsmith init` to migrate", self.project.layout.version, LAYOUT_VERSION));
+            add("project.toml", format!("layout version {} is older than {}, the oldest that this Hobsmith reads; its release notes say how to go over", self.project.layout.version, LAYOUT_VERSION));
         }
         if !self.model_dir().is_dir() {
             add("project.toml", format!("model folder `{}` does not exist", self.project.product.model));
