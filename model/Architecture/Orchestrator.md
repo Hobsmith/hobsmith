@@ -6,6 +6,7 @@ satisfies:
   - REQ-SMT-009
   - REQ-SMT-010
   - REQ-SMT-011
+  - REQ-SMT-057
 ---
 
 The loop (ADR-SMT-003, ADR-SMT-012). It has the WorkPlanner work out and write down what is
@@ -38,3 +39,5 @@ declared checks on that commit. Both end in verdicts.
 - Holds no state of its own between decisions: a restart begins at `Decide`.
 - `hobsmith run <PI-id>` runs it for one item until it passes, waits for a person, is refused or is
   escalated. A later `hobsmith serve` runs it across the plan, several items at a time.
+- When the settings files are changed while it drives, it lets each running item finish its step, reads
+  them again and goes on from there. Faulty ones are named and not used.
