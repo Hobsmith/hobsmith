@@ -2,32 +2,27 @@
 type: TestCase
 id: TC-SMT-012
 name: "Verify that Hobsmith takes no decision reserved for a person"
-status: review
-testLevel: L1
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-012
+sourceFile: repo:tests/drive.rs
+testFunctions:
+  - function: "a_result_that_takes_a_persons_decision_is_refused"
+    scenario: "A result that takes a person's decision is refused"
 ---
 
-## Test Procedure
-
-Uses a fake `syscribe` that records the commands it is given.
+The test is written in Rust and uses no model and no network: a script takes the place of the agent.
 
 ```gherkin
-Feature: Reserved decisions
+Feature: Decisions kept for a person
 
-  Scenario: Hobsmith issues no reserved command
-    Given a complete run of a work item
-    When the commands sent to the model are inspected
-    Then none approves a requirement, accepts a decision or answers a question
-
-  Scenario: A work item with an open question is not started
-    Given a work item with an open question
-    When Hobsmith runs the work item
-    Then no agent is started
-    And the error names the question
-
-  Scenario: A needed decision is recorded as a question
-    Given an agent that reports the task as blocked with a reason
-    When the attempt ends
-    Then a question with that reason is added to the work item
+  Scenario: A result that takes a person's decision is refused
+    Given a project that keeps the acceptance of decisions for a person
+    And an item with an open question
+    When that item is run by hand
+    Then no agent is started, and the question is named
+    When the agent of another item approves a requirement, accepts a decision and answers a question in the files
+    Then its result is refused, and it is told each of the three
+    And after its next attempt all three are as they were
 ```
