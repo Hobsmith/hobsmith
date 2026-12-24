@@ -2,23 +2,27 @@
 type: Requirement
 id: REQ-SMT-032
 name: "Hobsmith shall drive a goal to completion, planning again as steps finish"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
   - REQ-SMT-001
 breakdownAdr: ADR-SMT-012
+amendments:
+  - date: 2026-12-24
+    by: claude
+    reason: "A goal ends by a person's word when its planner says it is reached; the rest goes on beside what is stuck; approved by the owner on 24 December 2026"
+    kind: scope-change
+    ref: ADR-SMT-035
 verificationMethod: test
 ---
-
-When asked to run a goal, Hobsmith shall run its written steps as they become ready, and shall
-plan again when they are finished, until the goal is complete.
-
-1. {#nested} Where a planning step proposes sub-goals, Hobsmith shall plan and drive each sub-goal in the same way, and shall treat the goal as complete only when its sub-goals are.
-2. {#replan} Hobsmith shall plan again when every written step of the goal is done, when a step is escalated, and when the goal has been changed in the model.
-3. {#complete} Hobsmith shall treat a goal as finished only when the model reports its work done and a planning step proposes nothing further. It shall then report a top-level goal as awaiting a person's confirmation, and as complete once that is given, unless the project's configuration says no confirmation is needed. It shall not mark anything that the project reserves for a person.
-4. {#stops} Hobsmith shall stop driving a goal, and say why, when every remaining step waits on a person, or when a step is escalated and planning offers no other way forward.
-5. {#progress} A planning round that writes no new work item while the goal is not complete shall count against a configured limit of such rounds, after which the goal goes to a person.
+1. {#drive} Hobsmith shall run the items of a goal as they become ready, and plan again when the goal has no open item left.
+2. {#reached} The planner shall be able to say that the goal is reached, with its reasons, instead of proposing work.
+3. {#a-person-closes} Hobsmith shall then ask a person, and plan nothing more for the goal until they answer. Only a person shall declare a goal reached.
+4. {#sub-goals} A goal under another goal shall be planned and driven in the same way.
+5. {#stuck} An item that is stuck shall not hold up the others that do not depend on it.
+6. {#stop-with-a-reason} When nothing can go on, Hobsmith shall say what each item waits for, and for whom.
+7. {#limit} A planning that finds no acceptable plan within its limit shall go to a person.
 
 ## Rationale
 

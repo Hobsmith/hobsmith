@@ -144,6 +144,11 @@ The pieces and why:
 
 ## Planning graphs (kind `goal`)
 
+A goal is planned again when it has no open item left. A planner that finds it reached writes `{"status": "reached", "summary": "..."}` in place of
+a proposal, once every item of the goal is done. Hobsmith then asks a person on the goal, whatever `[owner] reserved` says, and plans nothing more
+for it until they answer: `hobsmith answer <goal>#<question> yes` sets it to `done`, with those words as its evidence; any other answer goes
+to the planner as what is still missing. A template of your own has to tell the planner of it.
+
 A planned kind (a goal) walks a planning graph. Without one, Hobsmith builds it from `planner`,
 `template` and `[kind.goal.review]`. Write it explicitly like this:
 

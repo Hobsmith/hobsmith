@@ -72,6 +72,12 @@ pub fn item_text(element: &Value) -> String {
     if list.is_empty() { doc.to_string() } else { format!("{doc}\n\n{HEADING}\n\n{}", list.join("\n")) }
 }
 
+/// The criteria of an item that no evidence names yet.
+pub fn unproved(front: &Value) -> Vec<String> {
+    let named: Vec<&str> = front["evidence"].as_array().into_iter().flatten().flat_map(|e| e["criterion"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_else(|| e["criterion"].as_str().into_iter().collect::<Vec<_>>())).collect();
+    active(front).into_iter().filter(|c| !named.contains(&c.id.as_str())).map(|c| c.id).collect()
+}
+
 /// A new text for an item, as an agent wrote it: the text without its list of criteria, and the fields to
 /// write for the list. A criterion with the same words keeps its id, a new one gets a new id, and one that
 /// is not in the list any more is withdrawn. Without a list the criteria stay.

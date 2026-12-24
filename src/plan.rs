@@ -242,6 +242,52 @@ pub fn write_split(client: &mut ModelClient, item: &str, parent: Option<&str>, i
     Ok(ids.to_vec())
 }
 
+/// Begins the question whether a goal is reached (REQ-SMT-032).
+const REACHED: &str = "The planner says that this goal is reached:";
+
+/// Ask a person whether `goal` is reached, with the planner's reasons. Returns the question's id.
+pub fn ask_reached(client: &mut ModelClient, goal: &str, why: &str) -> Result<String> {
+    let front = client.call("get_element", json!({"ref": goal, "detail": true}))?["frontmatter"].take();
+    let mut questions: Vec<Value> = front["questions"].as_array().cloned().unwrap_or_default();
+    let last = questions.iter().filter_map(|q| q["id"].as_str()?.strip_prefix('Q')?.parse::<u32>().ok()).max().unwrap_or(0);
+    let id = format!("Q{}", last + 1);
+    let text = format!("{REACHED} {} Answer `yes` to close the goal, or say what is still missing.", why.trim());
+    questions.push(json!({"id": id, "status": "open", "answerBy": "human", "text": text}));
+    client.apply_checked(&[Op { op: "update".into(), r#type: None, parent: None, r#ref: Some(goal.into()), fields: json!({"questions": questions}), doc: None }])?;
+    Ok(id)
+}
+
+/// What a person last answered on whether a goal is reached: whether it is, and the words.
+pub fn said_reached(front: &Value) -> Option<(bool, String)> {
+    let q = front["questions"].as_array()?.iter().rev().find(|q| q["text"].as_str().is_some_and(|t| t.starts_with(REACHED)))?;
+    let answer = q["answer"].as_str().filter(|_| q["status"] == "answered")?;
+    Some((is_approval(answer), answer.to_string()))
+}
+
+/// Close the goals that a person says are reached: `done`, with their word as the evidence of what the goal asks. Returns those
+/// closed; one that Syscribe does not let be closed stays as it is, and `actions` says so.
+pub fn close_reached(client: &mut ModelClient, head: &str) -> Result<Vec<String>> {
+    let marked = client.call("list_by_type", json!({"type": "PlanningItem", "metadata": ["Hobsmith::WorkItem"], "limit": 10000}))?;
+    let ids: Vec<String> = marked["items"].as_array().into_iter().flatten().filter(|e| e["status"] != "done").filter_map(|e| e["id"].as_str().map(str::to_string)).collect();
+    let mut closed = Vec::new();
+    for id in ids {
+        let front = client.call("get_element", json!({"ref": id, "detail": true}))?["frontmatter"].take();
+        let Some((true, words)) = said_reached(&front).filter(|_| front["status"] == "todo") else { continue };
+        let mut evidence = front["evidence"].as_array().cloned().unwrap_or_default();
+        let open: Vec<String> = crate::acceptance::unproved(&front);
+        let mut entry = json!({"commit": head, "rationale": format!("Reached, by a person's word: {words}")});
+        if !open.is_empty() {
+            entry["criterion"] = json!(open);
+        }
+        evidence.push(entry);
+        let update = |fields: Value| Op { op: "update".into(), r#type: None, parent: None, r#ref: Some(id.clone()), fields, doc: None };
+        if client.apply_checked(&[update(json!({"evidence": evidence})), update(json!({"status": "done"}))]).is_ok() {
+            closed.push(id);
+        }
+    }
+    Ok(closed)
+}
+
 /// Is this answer an approval?
 pub fn is_approval(answer: &str) -> bool {
     let a = answer.trim().to_lowercase();

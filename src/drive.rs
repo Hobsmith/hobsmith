@@ -282,7 +282,10 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
     } else {
         existing.iter().map(|w| format!("- {} {} (kind {}, status {})", w.id, w.name, w.kind.as_deref().unwrap_or("none"), w.status)).collect::<Vec<_>>().join("\n")
     };
-    let body = g.get("doc").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    let mut body = g.get("doc").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    if let Some((false, words)) = plan::said_reached(&g["frontmatter"]) {
+        body.push_str(&format!("\n\nAn earlier plan said that this goal is reached. A person answered: {words}"));
+    }
     // Fail before any claim when the planner's agent cannot run here.
     let (adapter, _) = adapter_for(cfg, &planner)?;
     ready(cfg, &planner, adapter.as_ref(), progress)?;
@@ -426,13 +429,25 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                     if !changed.is_empty() {
                         problems.push(format!("the planning step may write only its result file, but it changed: {}", changed.join(", ")));
                     }
+                    // Nothing is left to do for the goal: a person has the last word on that.
+                    let reached = out.result.as_ref().filter(|r| scout.is_none() && r["status"] == "reached").map(|r| r["summary"].as_str().unwrap_or("").trim().to_string());
+                    if let Some(why) = &reached {
+                        if why.is_empty() {
+                            problems.push("it says that the goal is reached, and not why (`summary`)".into());
+                        }
+                        let open: Vec<&str> = existing.iter().filter(|w| w.status != "done").map(|w| w.id.as_str()).collect();
+                        if !open.is_empty() {
+                            problems.push(format!("it says that the goal is reached, and these items of it are open: {}", open.join(", ")));
+                        }
+                    }
                     let read = match &out.result {
+                        Some(_) if reached.is_some() => Ok(vec![]),
                         Some(r) => plan::read_proposal(r),
                         None => Err(anyhow::anyhow!("no readable result file at {RESULT_FILE} ({})", out.detail)),
                     };
                     let items = match read {
                         // A scout that finds nothing worth doing has done its work.
-                        Ok(items) if scout.is_some() && items.is_empty() => items,
+                        Ok(items) if (scout.is_some() || reached.is_some()) && items.is_empty() => items,
                         Ok(items) => {
                             let names: Vec<String> = existing.iter().map(|w| w.name.clone()).collect();
                             let ids: Vec<String> = existing.iter().map(|w| w.id.clone()).collect();
@@ -461,6 +476,14 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                     if blocked {
                         proposal = None;
                         ("blocked".into(), format!("the planning step is blocked: {}", problems.join("; ")))
+                    } else if let Some(why) = reached.filter(|_| problems.is_empty()) {
+                        progress(&format!("{goal}: the planner says that the goal is reached; a person is asked"));
+                        let question = {
+                            let _checkout = checkout(&mut client)?;
+                            plan::ask_reached(&mut client, goal, &why)?
+                        };
+                        let out = PlanOutcome { goal: goal.into(), items: vec![], question, commit: String::new(), attempts, approved: false };
+                        return finish_plan(journal, goal, &kind_name, node_name.as_str(), visit, entered, out);
                     } else if problems.is_empty() && items.is_empty() {
                         progress(&format!("{goal}: the scout found nothing worth doing now"));
                         let out = PlanOutcome { goal: goal.into(), items: vec![], question: String::new(), commit: String::new(), attempts, approved: true };
@@ -563,7 +586,11 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
             return Err(e);
         }
     };
-    let message = if out.items.is_empty() {
+    // It proposed nothing and asks: the goal may be reached.
+    let reached = out.items.is_empty() && !out.approved;
+    let message = if reached {
+        format!("{goal}: reached, says the planner; a person is asked ({goal}#{})", out.question)
+    } else if out.items.is_empty() {
         format!("{goal}: scouted by Hobsmith; nothing proposed")
     } else if out.approved {
         format!("{goal}: plan proposed by Hobsmith, approved by the workflow ({goal}#{})", out.question)
@@ -571,9 +598,9 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
         format!("{goal}: plan proposed by Hobsmith, awaiting approval ({goal}#{})", out.question)
     };
     out.commit = commit_model_files(&root, &mut client, goal, &out.items, &message)?;
-    journal.event("item_end", Some(goal), json!({"kind": kind_name, "planning": true, "outcome": if out.approved { "approved" } else { "planned" }, "items": out.items, "attempts": out.attempts, "commit": out.commit, "duration_ms": plan_started.elapsed().as_millis() as u64}));
+    journal.event("item_end", Some(goal), json!({"kind": kind_name, "planning": true, "outcome": if out.approved { "approved" } else if reached { "reached" } else { "planned" }, "items": out.items, "attempts": out.attempts, "commit": out.commit, "duration_ms": plan_started.elapsed().as_millis() as u64}));
     if !out.approved {
-        journal.event("waiting", Some(goal), json!({"who": "owner", "question": format!("approve the plan: {goal}#{}", out.question)}));
+        journal.event("waiting", Some(goal), json!({"who": "owner", "question": format!("{}: {goal}#{}", if reached { "is the goal reached" } else { "approve the plan" }, out.question)}));
     }
     Ok(out)
 }
@@ -1502,6 +1529,17 @@ mod tests {
     }
 }
 
+/// Set the goals to `done` that a person says are reached. The caller holds the checkout.
+pub fn close_goals(cfg: &Config, client: &mut ModelClient, progress: &mut dyn FnMut(&str)) -> Result<Vec<String>> {
+    let head = git(&cfg.root, &["rev-parse", "HEAD"])?;
+    let closed = plan::close_reached(client, &head)?;
+    if let Some((first, rest)) = closed.split_first() {
+        commit_model_files(&cfg.root, client, first, rest, &format!("Reached, by a person's word: {}", closed.join(", ")))?;
+        progress(&format!("{}: done; a person says that it is reached", closed.join(", ")));
+    }
+    Ok(closed)
+}
+
 /// What Hobsmith would do now, with blocked and waiting items explained (`hobsmith next`).
 pub fn actions(cfg: &Config, client: &mut ModelClient) -> Result<Vec<crate::decide::Action>> {
     use crate::decide::{Action, decide};
@@ -1533,8 +1571,14 @@ pub fn actions(cfg: &Config, client: &mut ModelClient) -> Result<Vec<crate::deci
                 && w.status == "todo"
             {
                 *a = Action::Plan { item: item.clone(), name: w.name.clone(), planner };
-                continue;
             }
+        }
+        // A person says it is reached, and it is still not done: planning on would be against their word.
+        if let Action::Plan { item, .. } = a
+            && let Some((true, _)) = plan::said_reached(&client.call("get_element", json!({"ref": item, "detail": true}))?["frontmatter"])
+        {
+            *a = Action::NotReady { item: item.clone(), reason: "it is reached, by a person's word, and Syscribe does not let it be set to `done`: see `syscribe validate`, or set it yourself".into(), whose_turn: "person".into() };
+            continue;
         }
         if let Action::NotReady { item, reason, whose_turn } = a
             && reason == "status blocked"
@@ -1818,6 +1862,7 @@ fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&st
                 if let Some((first, rest)) = released.split_first() {
                     commit_model_files(&cfg.root, &mut client, first, rest, &format!("Release approved work items: {}", released.join(", ")))?;
                 }
+                close_goals(cfg, &mut client, &mut |m| progress(m))?;
                 for (item, seen) in memory.tried.iter_mut().filter(|(i, s)| s.is_none() && !crate::lock::running(i)) {
                     *seen = Some(fingerprint(cfg, &mut client, item)?);
                 }
@@ -2074,6 +2119,7 @@ fn run_one(cfg: &Config, local: &Local, item: &str, job: Job, progress: &(dyn Fn
     let planned = |o: PlanOutcome| match (o.approved, o.question.is_empty()) {
         (true, true) => ("written".to_string(), format!("{} item(s)", o.items.len())),
         (true, false) => ("written".to_string(), format!("{} item(s), approved by the workflow ({}#{})", o.items.len(), o.goal, o.question)),
+        (false, _) if o.items.is_empty() => ("planned".to_string(), format!("the goal is reached, says the planner; answer {}#{}", o.goal, o.question)),
         (false, _) => ("planned".to_string(), format!("{} item(s) await approval of {}#{}", o.items.len(), o.goal, o.question)),
     };
     let ran = match job {

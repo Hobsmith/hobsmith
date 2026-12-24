@@ -23,7 +23,7 @@ Each step is a work item of one of these kinds:
 {{kinds}}
 
 Rules:
-- Propose between 1 and {{max_items}} items. Each must be small enough for one agent session of
+- Propose between 1 and {{max_items}} items, unless the goal is reached (below). Each must be small enough for one agent session of
   {{attempt_time}}, tests and checks included. Judge by what recent items took (below): work like
   an item that ran out of time must be split further.
 - Check that each item can start. Look at the code and the model it builds on, not only at what a
@@ -52,6 +52,8 @@ Write your proposal as JSON to `{{result_path}}`:
 
 {"status": "finished", "items": [{"key": "a", "name": "...", "kind": "...", "body": "...", "after": [], "writes": [], "makes": [], "needs": [], "acceptance": ["..."], "priority": "medium"}]}
 
+If the goal is reached and nothing is left to do for it, do not look for work to propose: write
+{"status": "reached", "summary": "what the goal asks, and where each thing is"} instead. A person has the last word on it.
 If the goal cannot be planned, write {"status": "blocked", "reason": "..."} instead.
 {{skills}}
 

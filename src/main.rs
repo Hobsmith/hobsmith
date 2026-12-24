@@ -404,6 +404,8 @@ fn run(cli: &Cli) -> Result<i32> {
             let out = if scouting { drive::scout_goal(&cfg, &local, &journal, goal, &mut say)? } else { drive::plan_round(&cfg, &local, &journal, goal, &mut say)? };
             if cli.json {
                 println!("{}", json!({"shape": SHAPE, "plan": out}));
+            } else if out.items.is_empty() && !out.approved {
+                println!("{}: reached, says the planner; `hobsmith answer {}#{} yes` closes it, or say what is missing", out.goal, out.goal, out.question);
             } else if out.items.is_empty() {
                 println!("{}: nothing to propose", out.goal);
             } else if out.question.is_empty() {
@@ -420,7 +422,7 @@ fn run(cli: &Cli) -> Result<i32> {
             if out.approved {
                 return Ok(exit::SUCCESS);
             }
-            hobsmith::notify::alarm(&local, &cfg.project.product.name, "person", &out.goal, &format!("{} item(s) planned; approve with {}#{}", out.items.len(), out.goal, out.question));
+            hobsmith::notify::alarm(&local, &cfg.project.product.name, "person", &out.goal, &if out.items.is_empty() { format!("the goal is reached, says the planner; answer {}#{}", out.goal, out.question) } else { format!("{} item(s) planned; approve with {}#{}", out.items.len(), out.goal, out.question) });
             Ok(exit::WAITING_ON_PERSON)
         }
         Cmd::Task { task: None, .. } => {
@@ -706,16 +708,20 @@ fn run(cli: &Cli) -> Result<i32> {
             if let Some((first, rest)) = released.split_first() {
                 drive::commit_model_files(&cfg.root, &mut client, first, rest, &format!("Release approved work items: {}", released.join(", ")))?;
             }
+            let reached = drive::close_goals(&cfg, &mut client, &mut |_| {})?;
             if cli.json {
-                println!("{}", json!({"shape": SHAPE, "done": merged.iter().filter(|m| !m.again).map(|m| &m.item).collect::<Vec<_>>(), "done_for_this_time": merged.iter().filter(|m| m.again).map(|m| &m.item).collect::<Vec<_>>(), "released": released, "not_approved": refused}));
+                println!("{}", json!({"shape": SHAPE, "reached": reached, "done": merged.iter().filter(|m| !m.again).map(|m| &m.item).collect::<Vec<_>>(), "done_for_this_time": merged.iter().filter(|m| m.again).map(|m| &m.item).collect::<Vec<_>>(), "released": released, "not_approved": refused}));
             } else {
+                for r in &reached {
+                    println!("done      {r}: reached, by a person's word");
+                }
                 for r in &released {
                     println!("released  {r}");
                 }
                 for r in &refused {
                     println!("not approved  {r}");
                 }
-                if merged.is_empty() && released.is_empty() && refused.is_empty() {
+                if merged.is_empty() && released.is_empty() && refused.is_empty() && reached.is_empty() {
                     println!("nothing to release");
                 }
             }

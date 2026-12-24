@@ -82,10 +82,11 @@ fn conflicts(dir: &Path) -> Result<Vec<String>> {
     Ok(git(dir, &["diff", "--name-only", "--diff-filter=U"])?.lines().map(str::to_string).collect())
 }
 
-/// The front matter's `questions:` of an item, each with its lines, its number first, and the text without them.
+/// The front matter's `questions:` of an item, each with its number first and then its other lines, and the text without them. A
+/// question's fields may stand in any order: Syscribe writes `id` first, and Hobsmith's own changes sort them.
 fn questions_apart(text: &str) -> (Vec<Vec<String>>, String) {
     let (mut found, mut rest) = (Vec::<Vec<String>>::new(), Vec::new());
-    let (mut ends, mut within) = (0, false);
+    let (mut ends, mut within, mut dash) = (0, false, None::<usize>);
     for l in text.lines() {
         ends += usize::from(l == "---");
         if ends == 1 && l == "questions:" {
@@ -96,10 +97,20 @@ fn questions_apart(text: &str) -> (Vec<Vec<String>>, String) {
         within = within && l != "---" && (l.starts_with([' ', '-']) || l.is_empty());
         if !within {
             rest.push(l);
-        } else if let Some(id) = l.trim_start().strip_prefix("- id: ") {
-            found.push(vec![id.trim().to_string()]);
-        } else if let Some(q) = found.last_mut() {
-            q.push(format!("    {}", l.strip_prefix("    ").unwrap_or(l.trim_start())));
+            continue;
+        }
+        let deep = l.len() - l.trim_start().len();
+        let begins = l.trim_start().starts_with("- ") && dash.is_none_or(|d| d == deep);
+        let at = *dash.get_or_insert(deep);
+        if begins {
+            found.push(vec![String::new()]);
+        }
+        let Some(q) = found.last_mut() else { continue };
+        // Fields stand two deeper than the dash; here they get four, whatever they had.
+        let field = if begins { &l[at + 2..] } else { l.get(at + 2..).unwrap_or("") };
+        match field.strip_prefix("id: ") {
+            Some(id) => q[0] = id.trim().to_string(),
+            None => q.push(if field.is_empty() { String::new() } else { format!("    {field}") }),
         }
     }
     (found, rest.join("\n") + "\n")
@@ -242,4 +253,19 @@ pub fn merge_checked(cfg: &Config, client: &mut ModelClient, item: &str, branch:
     }
     let _ = git(root, &["update-ref", "-d", &kept]);
     bail!("the product's branch moved {MAX_TRIES} times while its checks ran")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn questions_are_read_in_whatever_order_their_fields_stand() {
+        let text = "---\nid: PI-1\nquestions:\n- answer: Yes\n  id: Q1\n  text: |-\n    One\n\n      two\n- id: Q2\n  status: open\nstatus: todo\n---\n\nquestions:\n- none\n";
+        let (q, rest) = questions_apart(text);
+        assert_eq!(q, [vec!["Q1", "    answer: Yes", "    text: |-", "      One", "", "        two"], vec!["Q2", "    status: open"]]);
+        assert_eq!(rest, "---\nid: PI-1\nstatus: todo\n---\n\nquestions:\n- none\n");
+        let deeper = questions_apart("---\nquestions:\n  - id: Q1\n    text: One\n---\n");
+        assert_eq!(deeper.0, [vec!["Q1", "    text: One"]]);
+    }
 }

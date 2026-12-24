@@ -358,6 +358,42 @@ fn with_goal(p: &Product) {
 }
 
 #[test]
+fn a_goal_ends_when_its_planner_says_so_and_a_person_agrees() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    std::fs::write(p.root().join("model/Plan/PI-DM-001.md"), "---\ntype: PlanningItem\nid: PI-DM-001\nname: The demo\nstatus: todo\nitemType: feature\nachieves:\n- REQ-DM-001\nacceptance:\n- id: A1\n  text: The demo does a thing\nmetadata:\n- type: Hobsmith::WorkItem\n  kind: goal\n---\n\nBuild the demo.\n").unwrap();
+    std::fs::write(p.root().join("model/Plan/PI-DM-010.md"), p.item("PI-DM-010").replace("achieves:\n- REQ-DM-001\n", "parent: PI-DM-001\n")).unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "a goal"]);
+    // It says so first without a reason, then with one; after the answer it plans what is missing, and says so again.
+    p.script("planner", r#"cp .hobsmith/brief.md "$FAKE/plan-$N"
+case $N in
+1) echo '{"status": "reached"}' > .hobsmith/result.json;;
+3) echo '{"status": "finished", "items": [{"key": "a", "name": "Say it louder", "kind": "model-work", "body": "Louder.", "acceptance": ["It is loud"]}]}' > .hobsmith/result.json;;
+*) echo '{"status": "reached", "summary": "The thing is in REQ-DM-001."}' > .hobsmith/result.json;; esac"#);
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the question", || p.log().contains("the planner says that the goal is reached; a person is asked"));
+    p.wait("rest", || p.log().contains("waiting for a decision"));
+    assert!(p.log().contains("and not why"), "{}", p.log());
+    assert!(p.item("PI-DM-001").contains("The planner says that this goal is reached: The thing is in REQ-DM-001."), "{}", p.item("PI-DM-001"));
+    assert!(!done(&p.root(), "PI-DM-001") && p.calls("planner") == 2, "it waits for a person: {}", p.log());
+    assert!(p.run(&["answer", "PI-DM-001#Q1", "It is not loud yet.", "--by", "ann"]).status.success());
+    p.wait("the second question", || p.item("PI-DM-001").matches("The planner says that this goal is reached").count() == 2);
+    assert!(std::fs::read_to_string(p.path("fake/plan-3")).unwrap().contains("A person answered: It is not loud yet."));
+    let q = p.item("PI-DM-001").lines().filter_map(|l| l.split_once("id: Q").map(|(_, n)| n.to_string())).next_back().unwrap_or_else(|| panic!("{}", p.item("PI-DM-001")));
+    assert!(p.run(&["answer", &format!("PI-DM-001#Q{q}"), "Yes, that is it.", "--by", "ann"]).status.success());
+    p.wait("the end of the goal", || done(&p.root(), "PI-DM-001"));
+    let g = p.item("PI-DM-001");
+    assert!(g.contains("a person''s word: Yes, that is it.") && g.contains("criterion:\n  - A1"), "{g}");
+    p.wait("rest", || p.log().contains("a person says that it is reached"));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(p.calls("planner"), 4, "nothing is planned for it any more: {}", p.log());
+    assert!(text(&Command::new("syscribe").args(["-m", "model", "validate"]).current_dir(p.root()).output().unwrap()).contains("0 errors"));
+}
+
+#[test]
 fn a_scout_and_a_gap_rule_find_work_and_neither_does_it_twice() {
     if !have_syscribe() {
         return;
