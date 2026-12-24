@@ -153,3 +153,40 @@ fn a_project_can_ask_that_nobody_judges_with_the_authors_model() {
     std::fs::write(&kinds, k.replace(at, &format!("{at}variants = [{{ when = {{ visit = \">=2\" }}, profile = \"author\" }}]\n"))).unwrap();
     assert!(run(&["check"]).contains("`review` judges with `one`"), "{}", run(&["check"]));
 }
+
+#[test]
+fn work_begins_only_with_programs_it_can_work_with_and_their_versions_are_kept() {
+    let t = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(t.path()).status().unwrap().success());
+    git(&["init", "-q"]);
+    let bin = t.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).env("PATH", &path).env("XDG_STATE_HOME", t.path().join("state")).env_remove("HOBSMITH_AGENT").output().unwrap();
+        (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    run(&["init", "--name", "Tooled", "--prefix", "TL"]);
+    let p = t.path().join("hobsmith/profiles.toml");
+    std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace("model = \"\"", "model = \"fake/model\"").replace("sandbox = \"bwrap\"", "sandbox = \"none\"")).unwrap();
+    git(&["add", "hobsmith", "model"]);
+    git(&["-c", "user.name=a", "-c", "user.email=a@localhost", "commit", "-qm", "begin"]);
+    // A Syscribe of long ago stands first on the PATH.
+    let old = bin.join("syscribe");
+    std::fs::write(&old, "#!/bin/sh\necho syscribe 0.12.0\n").unwrap();
+    assert!(Command::new("chmod").arg("+x").arg(&old).status().unwrap().success());
+    let (ok, o) = run(&["drive"]);
+    assert!(!ok && o.contains("Hobsmith needs syscribe") && o.contains("0.12.0 is here") && o.contains("nothing was started"), "{o}");
+    let events = t.path().join("state/hobsmith/tooled/events.jsonl");
+    assert!(!std::fs::read_to_string(&events).unwrap_or_default().contains("work_start"));
+    std::fs::remove_file(&old).unwrap();
+    if !Command::new("syscribe").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        return;
+    }
+    let (_, o) = run(&["drive"]);
+    let kept = std::fs::read_to_string(&events).unwrap_or_else(|e| panic!("{e}: {o}"));
+    let start = kept.lines().find(|l| l.contains("work_start")).unwrap_or_else(|| panic!("{o}\n{kept}"));
+    let e: serde_json::Value = serde_json::from_str(start).unwrap();
+    assert_eq!(e["versions"]["hobsmith"], env!("CARGO_PKG_VERSION"));
+    assert!(e["versions"]["syscribe"].is_string() && e["versions"]["git"].is_string(), "{start}");
+}

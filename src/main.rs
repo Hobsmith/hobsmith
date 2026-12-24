@@ -1181,7 +1181,15 @@ fn take_product(cfg: &Config, journal: &Journal, quiet: bool) -> Result<hobsmith
     if hobsmith::workspace::git(&cfg.root, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
         anyhow::bail!("this repository has no commit yet, and agents begin from one: `git add -A && git commit -m Begin`, then try again");
     }
+    // An old program would fail later, and with words of its own (REQ-SMT-035).
+    let tools = tools::check_required();
+    if let Some(t) = tools.iter().find(|t| !t.ok) {
+        let found = t.found.as_ref().map_or_else(|| "it is not here".into(), |v| format!("{v} is here"));
+        anyhow::bail!("Hobsmith needs {} {} or newer, and {found}: nothing was started. `hobsmith guide setup` says how to get it", t.name, t.required);
+    }
     let lock = hobsmith::lock::acquire(cfg)?;
+    let versions: std::collections::BTreeMap<&str, &str> = tools.iter().filter_map(|t| Some((t.name.as_str(), t.found.as_deref()?))).chain([("hobsmith", env!("CARGO_PKG_VERSION"))]).collect();
+    journal.event("work_start", None, json!({"versions": versions}));
     hobsmith::lock::stop_agents_with_hobsmith();
     hobsmith::lock::keep_heartbeat(cfg);
     let mut client = model::ModelClient::start(&cfg.model_dir())?;

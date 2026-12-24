@@ -2,38 +2,33 @@
 type: TestCase
 id: TC-SMT-035
 name: "Verify that external tools are checked at start-up and recorded"
-status: review
+status: active
 testLevel: L1
 verifies:
   - REQ-SMT-035
+sourceFile: repo:tests/check.rs
+testFunctions:
+  - function: "work_begins_only_with_programs_it_can_work_with_and_their_versions_are_kept"
+    scenario: "Work begins only with programs it can work with, and their versions are kept"
+  - function: "a_sandbox_that_does_not_work_here_is_said_before_the_first_run"
+    scenario: "What is missing on this machine is said before the first run"
 ---
 
-## Test Procedure
-
-Uses stub executables that report chosen versions, and report files in JUnit, lcov and Cobertura form.
+The tests are written in Rust and use no model and no network. The formats of test results are tested in `src/results.rs`.
 
 ```gherkin
-Feature: External tools
+Feature: The programs that Hobsmith relies on
 
-  Scenario: A missing or wrong-version tool stops Hobsmith at start-up
-    Given a configuration that pins an external tool to a version range
-    And a stub of that tool reporting a version outside the range
-    When Hobsmith starts
-    Then it refuses to run and the error names the tool and both versions
+  Scenario: Work begins only with programs it can work with, and their versions are kept
+    Given a Syscribe that is too old
+    When a drive is started
+    Then nothing is started, and the program, the version found and the version needed are named
+    Given programs that are new enough
+    When a drive is started
+    Then the versions of Hobsmith, Syscribe and git are recorded
 
-  Scenario: Tools in range are accepted and recorded
-    Given stubs of every configured external tool reporting versions in range
-    When a step runs to a verdict
-    Then the attempt record lists each external tool used and its version
-
-  Scenario: Replacing a tool is a configuration change
-    Given a configuration that names a second sandbox runtime in place of the first
-    When a step runs
-    Then the second runtime was used
-    And no other part of the configuration was changed
-
-  Scenario: Standard report formats are read
-    Given checks that write a JUnit result file and a coverage file in lcov form, then in Cobertura form
-    When the checks are judged
-    Then the verdicts and the coverage of changed lines are the same for both coverage forms
+  Scenario: What is missing on this machine is said before the first run
+    Given a new project
+    When the configuration is checked
+    Then an agent that is not here and a sandbox that does not work here are named
 ```
