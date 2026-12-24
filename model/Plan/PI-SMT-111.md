@@ -16,6 +16,8 @@ acceptance:
 evidence:
   - ref: TC-SMT-156
     criterion: [A1, A2]
+  - path: repo:notes/one-skill-two-readers.md
+    criterion: A3
 ---
 
 The second of ADR-SMT-052.
