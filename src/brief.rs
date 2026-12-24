@@ -6,6 +6,46 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
 
+/// Where the parts are, relative to the `hobsmith/` folder.
+pub const PARTS: &str = "parts";
+
+/// Put a template, a fragment or a skill together before the walk has its say (ADR-SMT-052 §2 and §3): `{{> name}}` becomes the
+/// part of that name, and `{{facts.name}}` what the project says of itself. A part holds no other part.
+pub fn assemble(text: &str, part: &dyn Fn(&str) -> Result<String>, facts: &BTreeMap<String, String>) -> Result<String> {
+    let mut whole = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("{{>") {
+        whole.push_str(&rest[..start]);
+        let after = &rest[start + 3..];
+        let end = after.find("}}").context("a `{{>` without its `}}`")?;
+        let name = after[..end].trim();
+        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
+            bail!("`{{{{> {name}}}}}` is no name of a part");
+        }
+        let p = part(name)?;
+        if p.contains("{{>") {
+            bail!("the part `{name}` holds another part; parts do not nest");
+        }
+        // It ends where the line ends in which it stands.
+        whole.push_str(p.strip_suffix('\n').unwrap_or(&p));
+        rest = &after[end + 2..];
+    }
+    whole.push_str(rest);
+    let mut out = String::with_capacity(whole.len());
+    let mut rest = whole.as_str();
+    while let Some(start) = rest.find("{{facts.") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 8..];
+        let end = after.find("}}").context("a `{{facts.` without its `}}`")?;
+        let name = after[..end].trim();
+        let known = || if facts.is_empty() { "it has none".to_string() } else { format!("it has {}", facts.keys().map(String::as_str).collect::<Vec<_>>().join(", ")) };
+        out.push_str(facts.get(name).with_context(|| format!("`{{{{facts.{name}}}}}`: no such entry under `[facts]` in project.toml; {}", known()))?);
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
 /// Keep or drop the `{{#when selector}} ... {{/when}}` sections of a text by the walk's facts
 /// (ADR-SMT-029). Sections do not nest. Without facts, every section is dropped.
 pub fn sections(text: &str, facts: Option<&serde_json::Value>) -> Result<String> {
@@ -101,6 +141,23 @@ pub fn version(template: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parts_and_facts_are_put_in_before_the_rest() {
+        let part = |n: &str| match n {
+            "end" => Ok("Test with {{facts.test}}, item {{item_id}}.\n{{#when verdict=revise}}\nAgain.\n{{/when}}\n".to_string()),
+            "deep" => Ok("{{> end}}".to_string()),
+            _ => bail!("there is no part `{n}`"),
+        };
+        let facts = BTreeMap::from([("test".to_string(), "make check".to_string())]);
+        let t = assemble("A.\n{{> end}}\nB.\n", &part, &facts).unwrap();
+        assert_eq!(t, "A.\nTest with make check, item {{item_id}}.\n{{#when verdict=revise}}\nAgain.\n{{/when}}\nB.\n");
+        assert_eq!(render_with(&t, &BTreeMap::from([("item_id", "PI-1".to_string())]), None).unwrap(), "A.\nTest with make check, item PI-1.\nB.\n");
+        let bad = |t: &str| assemble(t, &part, &facts).unwrap_err().to_string();
+        assert!(bad("{{> deep}}").contains("do not nest") && bad("{{> x}}").contains("no part `x`") && bad("{{> ../a}}").contains("no name of a part"));
+        assert!(bad("{{facts.lint}}").contains("no such entry") && bad("{{facts.lint}}").contains("it has test"));
+        assert_eq!(assemble("{{other}} {{out.x}}", &part, &facts).unwrap(), "{{other}} {{out.x}}");
+    }
 
     #[test]
     fn fills_and_refuses_unknown() {

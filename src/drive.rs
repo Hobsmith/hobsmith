@@ -172,7 +172,7 @@ pub(crate) fn run_agent(
 /// role or the paths the item may write, whose `when` matches the walk's facts, and those a node
 /// variant names, as many in full as the profile's share of the brief allows.
 pub(crate) fn skills_for(cfg: &Config, profile: &Profile, step: crate::skills::Step, named: &[String], progress: &mut dyn FnMut(&str)) -> Result<crate::skills::Given> {
-    let all = crate::skills::load(&cfg.root)?;
+    let all = cfg.skills()?;
     // `{{#when}}` sections of a skill are kept or dropped by the walk's facts (ADR-SMT-029 §5).
     let chosen: Vec<crate::skills::Skill> = crate::skills::choose(&all, &step, named)
         .into_iter()
@@ -370,7 +370,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                     let (adapter, program) = adapter_for(cfg, &pname)?;
                     ready(cfg, &pname, adapter.as_ref(), progress)?;
                     let template_path = scout.map(|s| s.template.clone()).or_else(|| node.template.clone()).or_else(|| kind.template.clone()).context("the planning node names no template")?;
-                    let template = std::fs::read_to_string(root.join("hobsmith").join(&template_path)).with_context(|| format!("reading hobsmith/{template_path}"))?;
+                    let template = cfg.text_of(&template_path)?;
                     attempts += 1;
                     let ws = Workspace::create(&root, &base, &cfg.state_dir().join("work").join(goal))?;
                     let mut values: BTreeMap<&str, String> = BTreeMap::new();
@@ -1012,7 +1012,7 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
     let profile = cfg.profiles.profile.get(&review.profile).with_context(|| format!("no profile `{}`", review.profile))?;
     let (adapter, program) = adapter_for(cfg, &review.profile)?;
     ready(cfg, &review.profile, adapter.as_ref(), progress)?;
-    let template = std::fs::read_to_string(cfg.root.join("hobsmith").join(&review.template)).with_context(|| format!("reading hobsmith/{}", review.template))?;
+    let template = cfg.text_of(&review.template)?;
     let work = cfg.state_dir().join("work");
     let mut evidence = Vec::new();
     for name in &review.checks {
@@ -1261,7 +1261,7 @@ pub fn ask_role(cfg: &Config, _local: &Local, journal: &Journal, item: &str, ite
     let profile = cfg.profiles.profile.get(&r.profile).with_context(|| format!("no profile `{}`", r.profile))?;
     let (adapter, program) = adapter_for(cfg, &r.profile)?;
     ready(cfg, &r.profile, adapter.as_ref(), progress)?;
-    let template = std::fs::read_to_string(cfg.root.join("hobsmith").join(&r.template))?;
+    let template = cfg.text_of(&r.template)?;
     let base = git(&cfg.root, &["rev-parse", "HEAD"])?;
     let ws = Workspace::create(&cfg.root, &base, &cfg.state_dir().join("work").join(format!("{item}-ask-{role}")))?;
     let mut values: BTreeMap<&str, String> = BTreeMap::new();

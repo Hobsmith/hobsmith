@@ -656,7 +656,7 @@ fn content_problems(cfg: &Config, g: &Workflow) -> Vec<String> {
         }
     }
     for (file, node) in &texts {
-        let Ok(text) = std::fs::read_to_string(cfg.root.join("hobsmith").join(file)) else { continue };
+        let Ok(text) = cfg.text_of(file) else { continue };
         match crate::brief::uses(&text) {
             Err(e) => out.push(format!("`hobsmith/{file}` (used by node `{node}`): {e}")),
             Ok((sels, outs)) => {

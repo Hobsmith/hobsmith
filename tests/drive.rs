@@ -1770,6 +1770,16 @@ fn the_brief_can_be_seen_before_it_runs_and_is_the_one_the_agent_gets() {
     skill("again", "for:\n  kinds: [\"*\"]\nwhen:\n  visit: \">=2\"\n", "Only the second time.");
     skill("elsewhere", "for:\n  roles: [\"planner\"]\n", "Not for an author.");
     skill("rare", "for:\n  kinds: [\"*\"]\nload: listed\n", "Seldom needed.\n{{#when verdict=revise}}\nAfter a review.\n{{/when}}");
+    // A skill takes words of the project and a part that others share; what is missing is said before a run.
+    skill("tested", "for:\n  kinds: [\"*\"]\n", "Run {{facts.test}}.\n{{> manners}}");
+    let o = text(&p.run(&["check"]));
+    assert!(o.contains("there is no part `hobsmith/parts/manners.md`"), "{o}");
+    std::fs::write(p.root().join("hobsmith/parts/manners.md"), "Be brief.\n").unwrap();
+    let o = text(&p.run(&["check"]));
+    assert!(o.contains("`{{facts.test}}`: no such entry under `[facts]`"), "{o}");
+    let project = p.root().join("hobsmith/project.toml");
+    std::fs::write(&project, std::fs::read_to_string(&project).unwrap() + "\n[facts]\ntest = \"make check\"\n").unwrap();
+    assert!(!text(&p.run(&["check"])).contains("hobsmith/skills/tested.md"), "{}", text(&p.run(&["check"])));
     p.git(&["add", "."]);
     p.git(&["commit", "-qm", "skills"]);
     let before = (p.git(&["rev-parse", "HEAD"]), p.item("PI-DM-010"));
@@ -1780,6 +1790,7 @@ fn the_brief_can_be_seen_before_it_runs_and_is_the_one_the_agent_gets() {
     assert_eq!(of("elsewhere"), None, "what is meant for others is not listed");
     assert_eq!(of("rare").unwrap(), "by name: for every kind of work; it says `load: listed`");
     assert!(b["sections"].as_array().unwrap().iter().any(|s| s["file"] == "skills/rare.md" && s["kept"] == false), "{}", b["sections"]);
+    assert!(b["brief"].as_str().unwrap().contains("Run make check.\nBe brief."), "{}", b["brief"]);
     let o = text(&p.run(&["brief", "PI-DM-010", "gate"]));
     assert!(o.contains("`gate` is no step of an agent"), "{o}");
     assert_eq!(before, (p.git(&["rev-parse", "HEAD"]), p.item("PI-DM-010")), "nothing was changed");

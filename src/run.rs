@@ -312,7 +312,7 @@ pub fn preview(cfg: &Config, local: &Local, journal: &Journal, item: &str, step:
     let profile_name = v.chosen.profile.clone().context("an agent node without a profile")?;
     let profile = cfg.profiles.profile.get(&profile_name).with_context(|| format!("no profile `{profile_name}`"))?;
     let template_name = v.chosen.template.clone().context("an agent node without a template")?;
-    let template = std::fs::read_to_string(run.root.join("hobsmith").join(&template_name)).with_context(|| format!("reading hobsmith/{template_name}"))?;
+    let template = cfg.text_of(&template_name)?;
     let judges = v.node.changes == Some(false);
     let role = v.node.role.clone().unwrap_or_default();
     let at = crate::skills::Step { kind: &kind_name, role: &role, paths: &run.scope, facts: Some(&v.facts), judges: Some(judges) };
@@ -328,7 +328,7 @@ pub fn preview(cfg: &Config, local: &Local, journal: &Journal, item: &str, step:
     note_sections(&template_name, &template)?;
     let shown = template.contains("{{skills}}");
     let mut skills = Vec::new();
-    for s in crate::skills::load(&run.root)? {
+    for s in cfg.skills()? {
         let step = crate::skills::Step { kind: &kind_name, role: &role, paths: &run.scope, facts: Some(&v.facts), judges: Some(judges) };
         let (how, why) = match s.why(&step, &v.chosen.skills) {
             Some(why) if !shown => ("left out", format!("{why}; the template has no `{{{{skills}}}}`")),
@@ -744,7 +744,7 @@ impl Run<'_> {
         let (mut added, mut fragments) = (String::new(), Vec::new());
         if sort == Sort::Agent {
             for f in self.walk.fragments.iter().chain(&chosen.add).cloned() {
-                let text = std::fs::read_to_string(self.root.join("hobsmith").join(&f)).with_context(|| format!("reading hobsmith/{f}"))?;
+                let text = self.cfg.text_of(&f)?;
                 added.push_str(&format!("\n{}\n", brief::sections(&text, Some(&facts))?));
                 fragments.push(f);
             }
@@ -815,7 +815,7 @@ impl Run<'_> {
         let (adapter, program) = adapter_for(self.cfg, &profile_name)?;
         ready(self.cfg, &profile_name, adapter.as_ref(), self.progress)?;
         let template_name = v.chosen.template.clone().context("an agent node without a template")?;
-        let template = std::fs::read_to_string(self.root.join("hobsmith").join(&template_name)).with_context(|| format!("reading hobsmith/{template_name}"))?;
+        let template = self.cfg.text_of(&template_name)?;
         let given = skills_for(self.cfg, profile, crate::skills::Step { kind: &self.kind_name, role: &role, paths: &self.scope, facts: Some(&v.facts), judges: Some(false) }, &v.chosen.skills, self.progress)?;
         self.walk.attempts += 1;
         let mut question_rounds = 0;

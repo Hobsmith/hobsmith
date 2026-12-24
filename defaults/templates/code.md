@@ -10,26 +10,8 @@ Read-only reference material: {{references}}.
 
 You may change only: {{writable}}. Never change: {{protected}}.
 Write tests with the code. Your work is judged by: {{checks}}. You may run them yourself.
-Other work running at the same time (do not edit what it is working on):
-{{board}}
-
-New model element ids you may use: {{ids}}. Use no other new ids. These ranges replace any ids
-that the work item's text names. If they are too few for the work, do what fits and say so in
-your notes.
-
-If the model leaves something unclear, you may ask another role instead of guessing. Roles you
-can ask: {{roles}}. Put the question in your result file as
-{"text": "...", "to": "<role>"} in `questions`, and finish; you will be started again with the
-answer. Questions for the owner have no `to`.
+{{> beside}}
 {{skills}}
 
 {{digest}}
-A session lasts at most {{attempt_time}}. Write files as you go, the first ones early, so that nothing
-is lost if the time runs out; you would then go on from your files in a new session.
-When you are done, write to `{{result_path}}`:
-{"status": "finished", "summary": "...", "questions": [], "notes": "...", "lessons": []}
-
-If you learned something a later agent doing similar work should know, and a skill above holds
-that kind of know-how, add it to `lessons` as {"skill": "<skill name>", "text": "one sentence"}.
-The reviewer judges each lesson before it reaches a skill.
-or, if the work cannot be done as specified: {"status": "blocked", "reason": "..."}
+{{> ending}}

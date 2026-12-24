@@ -33,8 +33,8 @@ sources: [ADR-TL-005, ADR-TL-006] # model elements it condenses
 - The body says **how**, not what. Decisions stay in the model; the skill condenses them into steps
   and points to them by id. Where a skill and the model disagree, the model wins.
 - The sections are a convention, but for `## Judge by` (see below). `## Lessons` is where Hobsmith appends.
-- A skill body may hold `{{#when ...}}` sections (see the `content` topic). Placeholders such as
-  `{{model}}` are **not** filled in inside a skill: write the words.
+- A skill may hold `{{#when ...}}` sections, parts (`{{> name}}`) and what the project says of itself (`{{facts.test}}`); see the
+  `content` topic. Other placeholders, such as `{{model}}`, are **not** filled in inside a skill: write the words.
 
 ## How Hobsmith uses skills
 

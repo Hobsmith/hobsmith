@@ -33,6 +33,8 @@ pub const FILES: &[(&str, &str)] = &[
     ("hobsmith/templates/split.md", include_str!("../defaults/templates/split.md")),
     ("hobsmith/templates/arbiter.md", include_str!("../defaults/templates/arbiter.md")),
     ("hobsmith/templates/plan-arbiter.md", include_str!("../defaults/templates/plan-arbiter.md")),
+    ("hobsmith/parts/beside.md", include_str!("../defaults/parts/beside.md")),
+    ("hobsmith/parts/ending.md", include_str!("../defaults/parts/ending.md")),
     ("hobsmith/skills/syscribe-model.md", include_str!("../defaults/skills/syscribe-model.md")),
     ("hobsmith/skills/result-file.md", include_str!("../defaults/skills/result-file.md")),
     ("hobsmith/skills/small-steps.md", include_str!("../defaults/skills/small-steps.md")),

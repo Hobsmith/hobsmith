@@ -23,6 +23,9 @@ pub const NAMED_QUERIES: &[&str] = &[
 pub struct Project {
     pub layout: Layout,
     pub product: Product,
+    /// What the project says of itself for its templates and skills, as `{{facts.<name>}}` (ADR-SMT-052 §3).
+    #[serde(default)]
+    pub facts: BTreeMap<String, String>,
     #[serde(default)]
     pub references: BTreeMap<String, Reference>,
     #[serde(default)]
@@ -779,7 +782,7 @@ impl Config {
             add("skills", m);
         }
         let Ok(all) = crate::skills::load(&self.root) else { return };
-        let has_slot = |template: &str| std::fs::read_to_string(self.root.join("hobsmith").join(template)).map(|t| t.contains("{{skills}}")).unwrap_or(true);
+        let has_slot = |template: &str| self.text_of(template).map(|t| t.contains("{{skills}}")).unwrap_or(true);
         for s in &all {
             for k in &s.kinds {
                 let Some(kind) = self.kinds.kind.get(k) else { continue };
@@ -826,6 +829,53 @@ impl Config {
 
     /// Check every cross-reference in the configuration. An empty list means it is usable.
     pub fn problems(&self) -> Vec<Problem> {
+        let mut out = self.problems_of_files();
+        let mut add = |file: String, message: String| out.push(Problem { file, message });
+        for (k, v) in &self.project.facts {
+            if v.contains("{{") || !k.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
+                add("hobsmith/project.toml".into(), format!("`[facts] {k}`: a name has letters, digits, `-` and `_`, and what it says holds no `{{{{`"));
+            }
+        }
+        // Whatever is put together from parts and facts has to go together, whether a step uses it now or not.
+        for (dir, whole) in [("hobsmith/templates", false), ("hobsmith/fragments", false), ("hobsmith/parts", true), (crate::skills::DIR, false)] {
+            let mut files: Vec<PathBuf> = std::fs::read_dir(self.root.join(dir)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "md")).collect();
+            files.sort();
+            for f in files {
+                let name = format!("{dir}/{}", f.file_name().unwrap_or_default().to_string_lossy());
+                let text = std::fs::read_to_string(&f).unwrap_or_default();
+                if whole && text.contains("{{>") {
+                    add(name, "a part holds no other part".into());
+                } else if let Err(e) = self.assemble(&text) {
+                    add(name, format!("{e:#}"));
+                }
+            }
+        }
+        out
+    }
+
+    /// A text of the `hobsmith/` folder with its parts and the project's facts in it.
+    pub fn assemble(&self, text: &str) -> Result<String> {
+        let part = |n: &str| std::fs::read_to_string(self.root.join("hobsmith").join(crate::brief::PARTS).join(format!("{n}.md"))).with_context(|| format!("there is no part `hobsmith/{}/{n}.md`", crate::brief::PARTS));
+        crate::brief::assemble(text, &part, &self.project.facts)
+    }
+
+    /// A template or a fragment, by its name in the `hobsmith/` folder, put together.
+    pub fn text_of(&self, file: &str) -> Result<String> {
+        let text = std::fs::read_to_string(self.root.join("hobsmith").join(file)).with_context(|| format!("reading hobsmith/{file}"))?;
+        self.assemble(&text).with_context(|| format!("hobsmith/{file}"))
+    }
+
+    /// Every skill, put together.
+    pub fn skills(&self) -> Result<Vec<crate::skills::Skill>> {
+        let mut all = crate::skills::load(&self.root)?;
+        for s in &mut all {
+            s.body = self.assemble(&s.body).with_context(|| s.path())?;
+            s.text = self.assemble(&s.text).with_context(|| s.path())?;
+        }
+        Ok(all)
+    }
+
+    fn problems_of_files(&self) -> Vec<Problem> {
         let mut out = Vec::new();
         let mut add = |file: &str, message: String| out.push(Problem { file: format!("hobsmith/{file}"), message });
 

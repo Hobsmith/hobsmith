@@ -24,6 +24,11 @@ id_prefix = "TL"            # new model ids look like PI-TL-141, ADR-TL-012
 description = "The specification of the file format"
 # The folder's path is machine-specific: set it in local.toml.
 
+# Words for templates and skills, there as {{facts.test}} (topic `content`).
+[facts]
+language = "C"
+test = "make test"
+
 # How the one Hobsmith process drives items.
 [drive]
 parallel = 1                # items running at once, if the machine and the profiles allow it too
@@ -650,5 +655,6 @@ events = ["person", "failed", "infra_error", "stalled", "ended"]   # optional; e
 ## templates, fragments and skills
 
 - `hobsmith/templates/*.md` are the briefs (see the `content` topic for the placeholders).
+- `hobsmith/parts/*.md` are pieces that several templates or skills share, put in with `{{> name}}`.
 - `hobsmith/fragments/*.md` are extra sections that a variant or an edge adds to a brief.
 - `hobsmith/skills/*.md` are skills (see the `skills` topic).

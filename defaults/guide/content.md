@@ -11,6 +11,7 @@ never left in the text. Placeholders (not every one exists in every step):
 
 | Placeholder | Filled with |
 |---|---|
+| `facts.<name>` | what `[facts]` in `project.toml` says (see Parts and facts) |
 | `item_id`, `item_name`, `item_body` | the work item's id, name and text, from the model |
 | `role` | the node's role |
 | `model` | the model folder, relative to the workspace |
@@ -37,6 +38,24 @@ never left in the text. Placeholders (not every one exists in every step):
 | `out.<name>` | the latest output `<name>` of an earlier node (empty if none yet) |
 
 The same inputs give the same bytes, and the brief's hash is recorded with each attempt.
+
+## Parts and facts
+
+What several templates need is written once. `{{> ending}}` puts `hobsmith/parts/ending.md` there, in a template, a fragment or a skill. A part may
+hold placeholders and conditional sections, and no other part. `hobsmith init` brings two: `beside` (what else runs, the ids, whom to ask)
+and `ending` (the time, the result file, lessons).
+
+What the project says of itself stands in `project.toml`, and `{{facts.test}}` puts it in, **in skills as well**:
+
+```toml
+[facts]
+language = "Rust"
+test = "cargo test"
+```
+
+So a skill can say "run `{{facts.test}}`" and go to the next project as it is. No other placeholder is filled in in a skill. A part that is not
+there and an unknown name are errors of `hobsmith check`. These facts are words for a text; the *walk's facts*, which conditions match on, are something else (see
+below).
 
 ## See a brief before it runs
 
