@@ -190,3 +190,32 @@ fn work_begins_only_with_programs_it_can_work_with_and_their_versions_are_kept()
     assert_eq!(e["versions"]["hobsmith"], env!("CARGO_PKG_VERSION"));
     assert!(e["versions"]["syscribe"].is_string() && e["versions"]["git"].is_string(), "{start}");
 }
+
+#[test]
+fn a_kind_is_worked_on_only_under_the_levels_that_it_allows() {
+    let t = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).env("XDG_STATE_HOME", t.path().join("state")).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    };
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
+    run(&["init", "--name", "Levels", "--prefix", "LV"]);
+    let edit = |f: &str, a: &str, b: &str| {
+        let f = t.path().join("hobsmith").join(f);
+        let was = std::fs::read_to_string(&f).unwrap();
+        assert!(was.contains(a), "{a}: {was}");
+        std::fs::write(&f, was.replacen(a, b, 1)).unwrap();
+    };
+    let said = "allows only the containment `mine`, and `review` runs profile `reviewer` under `local`";
+    edit("kinds.toml", "[kind.model-work]\n", "[kind.model-work]\ncontainment = [\"mine\"]\n");
+    let o = run(&["check"]);
+    assert!(o.contains(&format!("kind `model-work` {said}")), "{o}");
+    assert!(run(&["drive"]).contains("the configuration has"), "nothing runs");
+    // The same for files: whoever may change them has to be under it.
+    edit("kinds.toml", "containment = [\"mine\"]\n", "");
+    assert!(!run(&["check"]).contains("allows only"));
+    edit("components.toml", "[component.model]\n", "[component.model]\ncontainment = [\"mine\"]\n");
+    assert!(run(&["check"]).contains(&format!("component `model`, which kind `model-work` may change, {said}")), "{}", run(&["check"]));
+    edit("components.toml", "containment = [\"mine\"]", "containment = [\"local\"]");
+    assert!(!run(&["check"]).contains("allows only"), "{}", run(&["check"]));
+}

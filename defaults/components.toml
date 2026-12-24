@@ -1,5 +1,6 @@
 [environment.host]
 requires = { syscribe = ">=0.67.0" }
+# confined = true               # keep the checks away from your other files, your keys and the network: `hobsmith guide files`
 
 [component.model]
 paths = ["model/**"]

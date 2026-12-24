@@ -888,6 +888,9 @@ impl Config {
                 add("hobsmith/components.toml".into(), format!("environment `{name}`: `{p}` is no whole path; begin it with `/` or `~/`"));
             }
         }
+        for m in self.outside_their_level() {
+            add("hobsmith/kinds.toml".into(), m);
+        }
         if self.project.review.other_model {
             for m in self.same_models() {
                 add("hobsmith/kinds.toml".into(), m);
@@ -904,6 +907,40 @@ impl Config {
                     add(name, "a part holds no other part".into());
                 } else if let Err(e) = self.assemble(&text) {
                     add(name, format!("{e:#}"));
+                }
+            }
+        }
+        out
+    }
+
+    /// The agents that a kind, or a component whose files it may change, does not allow by its `containment` (REQ-SMT-019). The roles that
+    /// an author may ask count too: a question tells of the work.
+    fn outside_their_level(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (name, k) in &self.kinds.kind {
+            let mut limits: Vec<(String, &Vec<String>)> = k.containment.iter().map(|c| (format!("kind `{name}`"), c)).collect();
+            for (part, c) in &self.components.component {
+                if let Some(l) = &c.containment
+                    && c.paths.iter().any(|p| k.writable.iter().any(|w| crate::skills::overlap(p, w)))
+                {
+                    limits.push((format!("component `{part}`, which kind `{name}` may change,"), l));
+                }
+            }
+            if limits.is_empty() {
+                continue;
+            }
+            let graph = crate::workflow::graph_of(self, k).or_else(|| crate::workflow::plan_graph(self, k));
+            let mut agents: Vec<(String, String)> = self.kinds.role.iter().map(|(r, x)| (format!("role `{r}`"), x.profile.clone())).collect();
+            for (node, n) in graph.iter().flat_map(|g| &g.node) {
+                agents.extend(n.profile.iter().chain(n.variants.iter().filter_map(|v| v.profile.as_ref())).map(|p| (format!("`{node}`"), p.clone())));
+            }
+            for (what, allowed) in &limits {
+                for (who, profile) in &agents {
+                    let Some(level) = self.profiles.profile.get(profile).map(|p| &p.containment) else { continue };
+                    let said = format!("{what} allows only the containment {}, and {who} runs profile `{profile}` under `{level}`", allowed.iter().map(|a| format!("`{a}`")).collect::<Vec<_>>().join(", "));
+                    if !allowed.contains(level) && !out.contains(&said) {
+                        out.push(said);
+                    }
                 }
             }
         }

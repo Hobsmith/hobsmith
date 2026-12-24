@@ -289,6 +289,9 @@ pub fn run_named_checks(cfg: &Config, names: &[String], ws: &Workspace, changed:
             let _ = std::fs::remove_dir_all(&base.dir);
             if base_ok { "fail" } else { "failing_at_base" }
         };
+        if verdict != "pass" && output.contains("ermission denied") && check.environment.as_ref().and_then(|e| cfg.components.environment.get(e)).is_some_and(|e| e.confined) {
+            output.push_str(&format!("\n(`{name}` runs confined. If it needs that file, the owner names its folder in `read` of its environment in hobsmith/components.toml.)"));
+        }
         out.push(CheckRun { check: name.clone(), verdict: verdict.into(), runs, output });
     }
     Ok(out)

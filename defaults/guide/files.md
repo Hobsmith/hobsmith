@@ -70,7 +70,8 @@ paths = ["model/**"]        # the files that belong to it
 rigour = "standard"         # which checks apply (a [rigour.*] table)
 # implements = "Qualified::Name"   optional: an architecture element it implements
 # repo = "..."                     optional: a component that lives in another repository
-# containment = ["local"]          optional: restrict agents that touch it to these containment levels
+# containment = ["local"]          optional: only agents under these containment levels may work on a kind that may change it. It is
+#                                  about changing: any agent can read what is in its workspace
 
 # A check judges a result. `sort` is "command", "agent" or "person".
 [check.model-valid]
@@ -100,7 +101,7 @@ result. Put a check's script under `hobsmith/checks/` and call it from `run`.
 
 ### Checks that run confined
 
-A check runs what an agent wrote: its code, its tests, its build files. Unless you say otherwise it does so as you, outside of the agent's sandbox: it can read your
+A check runs what an agent wrote: its code, its tests, its build files. Without `confined` it does so as you, outside of the agent's sandbox: it can read your
 files, use your keys and reach your network. With `confined = true` the kernel confines every check of an environment (Landlock and seccomp; Linux 6.7 or newer, no
 privilege needed):
 
@@ -140,7 +141,7 @@ budget_time = "2h"                      # time its attempts may take in all (def
 plant_faults = 10                       # for `hobsmith:plant-faults`: faults planted in one result (default 10)
 # complete = ["requirement-without-testcase"]   optional: what every new element needs before the review
 plant_time = "15m"                      # and the time that may take (default 15m)
-# containment = ["local"]               optional: only local-containment profiles may work on this kind
+# containment = ["local"]               optional: only agents under these levels may work on this kind, judge it or be asked about it; else nothing runs
 
 [kind.model-work.workflow]
 start = "author"

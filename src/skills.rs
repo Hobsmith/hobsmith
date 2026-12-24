@@ -208,7 +208,7 @@ fn literal_front(glob: &str) -> &str {
 }
 
 /// Whether two path globs can name the same file: one's literal front starts the other's.
-fn overlap(a: &str, b: &str) -> bool {
+pub(crate) fn overlap(a: &str, b: &str) -> bool {
     let (a, b) = (literal_front(a), literal_front(b));
     a.starts_with(b) || b.starts_with(a)
 }
