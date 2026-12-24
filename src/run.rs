@@ -1524,6 +1524,8 @@ impl Run<'_> {
         let w = Workspace::create(&self.root, &head, &self.work_dir())?;
         // It stops at the conflicts, as expected.
         let _ = git(&w.dir, &["merge", "--no-commit", "--no-ff", "--quiet", commit]);
+        // What is Hobsmith's own to settle is not left to the author, who may not even change it.
+        let _ = crate::merge::settle_claims(&w.dir, &self.cfg.project.product.model);
         git(&w.dir, &["add", "--all"])?;
         let _ = git(&w.dir, &["merge", "--quit"]);
         self.walk.base = head;

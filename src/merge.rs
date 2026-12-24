@@ -118,14 +118,28 @@ fn questions_apart(text: &str) -> (Vec<Vec<String>>, String) {
 
 /// Settle the conflicts of a merge in `dir` that come only of the books that Hobsmith keeps on an item: its claim, which stands beside
 /// what else was added and is new after each restart, and questions, which the product's branch and a result number alike. A
-/// question that only the result has gets the next number. False when a conflict is left.
+/// question that only the result has gets the next number. So are the lessons that Hobsmith writes into skills. Settles what it can,
+/// and gives false when a conflict is left.
 pub fn settle_claims(dir: &Path, model: &str) -> Result<bool> {
     let claim = |l: &str| l.starts_with("claimedAt:") || l.starts_with("claimedBy:");
+    let mut all = true;
     for f in conflicts(dir)? {
-        if !f.starts_with(&format!("{model}/Plan/")) {
-            return Ok(false);
+        let skill = f.starts_with(&format!("{}/", crate::skills::DIR)) && f.ends_with(".md");
+        let sides = [2, 1, 3].map(|n| git(dir, &["show", &format!(":{n}:{f}")])).into_iter().collect::<Result<Vec<_>>>();
+        let Ok(sides) = sides.and_then(|s| if skill || f.starts_with(&format!("{model}/Plan/")) { Ok(s) } else { anyhow::bail!("not a book of Hobsmith's") }) else {
+            all = false;
+            continue;
+        };
+        if skill {
+            // Two results that were merged each brought a lesson: both stay. Only Hobsmith writes them in, and no author may change the file.
+            let Some(both) = lessons_of_both(&sides) else {
+                all = false;
+                continue;
+            };
+            std::fs::write(dir.join(&f), both)?;
+            git(dir, &["add", "--", &f])?;
+            continue;
         }
-        let Ok(sides) = [2, 1, 3].map(|n| git(dir, &["show", &format!(":{n}:{f}")])).into_iter().collect::<Result<Vec<_>>>() else { return Ok(false) };
         let said = |q: &Vec<String>| q.iter().find(|l| l.starts_with("    text:")).cloned();
         let apart: Vec<(Vec<Vec<String>>, String)> = sides.iter().map(|s| questions_apart(s)).collect();
         let mut asked = apart[0].0.clone();
@@ -164,12 +178,36 @@ pub fn settle_claims(dir: &Path, model: &str) -> Result<bool> {
             }
             std::fs::write(temp.join(n.to_string()), out.join("\n") + "\n")?;
         }
-        let Ok(merged) = git(&temp, &["merge-file", "-p", "--quiet", "0", "1", "2"]) else { return Ok(false) };
+        let merged = git(&temp, &["merge-file", "-p", "--quiet", "0", "1", "2"]);
         let _ = std::fs::remove_dir_all(&temp);
+        let Ok(merged) = merged else {
+            all = false;
+            continue;
+        };
         std::fs::write(dir.join(&f), merged + "\n")?;
         git(dir, &["add", "--", &f])?;
     }
-    Ok(true)
+    Ok(all)
+}
+
+/// A skill's text on the product's branch, with the lessons that the result added at the end; none when the result changed anything else
+/// in it. The sides are the branch, what both came from, and the result.
+fn lessons_of_both(sides: &[String]) -> Option<String> {
+    let [ours, base, theirs] = sides else { return None };
+    let (was, is): (Vec<&str>, Vec<&str>) = (base.trim_end().lines().collect(), theirs.trim_end().lines().collect());
+    let added: Vec<&str> = is.iter().filter(|l| !was.contains(l)).copied().collect();
+    let rest: Vec<&str> = is.iter().filter(|l| !added.contains(l)).copied().collect();
+    if rest != was || !added.iter().all(|l| l.starts_with("- (")) {
+        return None;
+    }
+    let at = ours.lines().position(|l| l.trim_end() == "## Lessons")?;
+    let lines: Vec<&str> = ours.trim_end().lines().collect();
+    let mut end = lines[at + 1..].iter().position(|l| l.starts_with("## ")).map_or(lines.len(), |n| at + 1 + n);
+    while end > at + 1 && lines[end - 1].trim().is_empty() {
+        end -= 1;
+    }
+    let new = added.iter().filter(|l| !lines.contains(l));
+    Some(lines[..end].iter().chain(new).chain(&lines[end..]).copied().collect::<Vec<_>>().join("\n") + "\n")
 }
 
 /// Merge `commit` where `dir` stands, with the message of a merge by the workflow.
@@ -258,6 +296,16 @@ pub fn merge_checked(cfg: &Config, client: &mut ModelClient, item: &str, branch:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lessons_of_two_results_both_stay() {
+        let s = |l: &str| format!("---\nname: x\n---\n\n## Steps\n\n- Do.\n\n## Lessons\n{l}\n## Other\n\nO.");
+        let both = lessons_of_both(&[s("- (PI-1) A.\n- (PI-3) C.\n"), s("- (PI-1) A.\n"), s("- (PI-1) A.\n- (PI-2) B.\n")]).unwrap();
+        assert_eq!(both, s("- (PI-1) A.\n- (PI-3) C.\n- (PI-2) B.\n") + "\n");
+        let last = |l: &str| format!("## Lessons\n{l}");
+        assert_eq!(lessons_of_both(&[last("- (PI-3) C."), last(""), last("- (PI-2) B.")]).unwrap(), "## Lessons\n- (PI-3) C.\n- (PI-2) B.\n");
+        assert!(lessons_of_both(&[s(""), s(""), s("").replace("- Do.", "- Do not.")]).is_none(), "any other change is a conflict");
+    }
 
     #[test]
     fn questions_are_read_in_whatever_order_their_fields_stand() {
