@@ -1150,6 +1150,11 @@ fn load_checked(here: &std::path::Path) -> Result<Config> {
     if !problems.is_empty() {
         anyhow::bail!("the configuration has {} problem(s); run `hobsmith check`", problems.len());
     }
+    if std::env::var_os(hobsmith::sandbox::AGENT_ENV).is_none()
+        && let Some(aside) = hobsmith::own::claim(&cfg)?
+    {
+        eprintln!("{aside}");
+    }
     Ok(cfg)
 }
 

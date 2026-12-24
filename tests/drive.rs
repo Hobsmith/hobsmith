@@ -1804,3 +1804,38 @@ fn an_edit_of_the_text_counts_when_it_is_committed() {
     assert!(std::fs::read_to_string(p.path("fake/author-2.md")).unwrap().contains("Half a sentence, whole now."), "{}", p.log());
     assert_eq!(p.calls("author"), 2, "{}", p.log());
 }
+
+#[test]
+fn a_task_that_needs_an_agent_goes_before_the_next_step_of_an_item() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    std::fs::write(p.root().join("hobsmith/templates/look.md"), "You are the triager. Look at it.\n\n{{checks}}\n").unwrap();
+    let kinds = p.root().join("hobsmith/kinds.toml");
+    std::fs::write(&kinds, std::fs::read_to_string(&kinds).unwrap() + r#"
+[task.look]
+[task.look.workflow]
+start = "read"
+[task.look.workflow.node.read]
+role = "triager"
+profile = "reviewer"
+template = "templates/look.md"
+changes = false
+verdicts = ["fine"]
+"#).unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "a task"]);
+    p.script("author", r#"touch "$FAKE/writing"; while [ ! -f "$FAKE/go" ]; do sleep .1; done; req "$(first)" "do a thing"; finish"#);
+    p.script("triager", "judge fine");
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the author", || p.path("fake/writing").exists());
+    let o = text(&p.run(&["task", "look"]));
+    assert!(o.contains("started"), "{o}");
+    p.wait("the word on it", || p.log().contains("task `look` waits for an agent: PI-DM-010 makes way after its current step"));
+    std::fs::write(p.path("fake/go"), "").unwrap();
+    p.wait("the end", || p.log().contains("PI-DM-010: done"));
+    let calls: Vec<String> = std::fs::read_to_string(p.path("fake/calls")).unwrap().lines().map(|l| l.split(' ').next().unwrap().to_string()).collect();
+    assert_eq!(calls, ["author", "triager", "reviewer"], "{}", p.log());
+    assert!(p.log().contains("PI-DM-010: goes on at `gate`"), "{}", p.log());
+}

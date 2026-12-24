@@ -114,7 +114,7 @@ pub fn mark_run(item: &str, profile: &str) -> RunMark {
     RunMark(item.to_string())
 }
 
-/// The running items that are to make way for an urgent one.
+/// The running items that are to make way for something more pressing.
 static YIELDS: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 /// Ask a running item to stop after its current step. True when it was not asked before.

@@ -72,3 +72,49 @@ fn a_reader_who_has_enough_is_no_crash() {
         assert!(o.stderr.is_empty(), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
     }
 }
+
+#[test]
+fn a_namesake_does_not_get_the_state_of_another() {
+    let t = tempfile::tempdir().unwrap();
+    let product = |at: &str| {
+        let d = t.path().join(at);
+        std::fs::create_dir(&d).unwrap();
+        let git = |args: &[&str]| assert!(Command::new("git").args(["-c", "user.name=A", "-c", "user.email=a@localhost"]).args(args).current_dir(&d).status().unwrap().success());
+        git(&["init", "-q"]);
+        let set = |c: &mut Command| {
+            c.current_dir(&d).env("XDG_STATE_HOME", t.path().join("state")).env("XDG_CONFIG_HOME", t.path().join("config")).env_remove("HOBSMITH_AGENT");
+        };
+        let mut c = Command::new(env!("CARGO_BIN_EXE_hobsmith"));
+        set(c.args(["init", "--name", "Demo", "--prefix", "DM"]));
+        assert!(c.output().unwrap().status.success());
+        let p = d.join("hobsmith/profiles.toml");
+        std::fs::write(&p, std::fs::read_to_string(&p).unwrap().replace("model = \"\"", "model = \"fake/model\"")).unwrap();
+        std::fs::write(d.join("which"), at).unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", at]);
+        d
+    };
+    let says = |d: &std::path::Path| {
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(["resume"]).current_dir(d).env("XDG_STATE_HOME", t.path().join("state")).env("XDG_CONFIG_HOME", t.path().join("config")).env_remove("HOBSMITH_AGENT").output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    };
+    let state = t.path().join("state/hobsmith/demo");
+    let one = product("one");
+    assert!(says(&one).contains("no drive is running"));
+    std::fs::write(state.join("mark"), "one").unwrap();
+    let two = product("two");
+    let o = says(&two);
+    assert!(o.contains("another product named `Demo` is at") && o.contains("give this one another name"), "{o}");
+    // Moved, it is still the same; and a clone of it changes nothing.
+    let moved = t.path().join("moved");
+    std::fs::rename(&one, &moved).unwrap();
+    assert!(says(&moved).contains("no drive is running") && state.join("mark").is_file());
+    assert!(Command::new("git").args(["clone", "-q", "moved", "clone"]).current_dir(t.path()).status().unwrap().success());
+    assert!(says(&t.path().join("clone")).contains("no drive is running"));
+    assert!(says(&two).contains("moved"), "it is still the one that was moved");
+    // Gone, its state is put aside and not lost.
+    std::fs::remove_dir_all(&moved).unwrap();
+    let o = says(&two);
+    assert!(o.contains("is put aside in") && o.contains("no drive is running"), "{o}");
+    assert!(!state.join("mark").exists() && t.path().join("state/hobsmith/demo.old-1/mark").is_file());
+}

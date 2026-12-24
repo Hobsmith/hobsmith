@@ -1839,6 +1839,17 @@ fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&st
                         let per_profile = cfg.profiles.profile.get(profile).map(|p| p.parallel).unwrap_or(1) as usize;
                         let full = running.iter().filter(|r| !r.profile.is_empty()).count() >= limit || running.iter().filter(|r| &r.profile == profile).count() >= per_profile;
                         if full || goal.as_ref().is_some_and(|g| running.iter().any(|r| &r.item == g)) {
+                            // A task is short, and often somebody waits for it: one item in its way makes way after its
+                            // current step, and goes on from there afterwards (PI-SMT-106).
+                            let of_profile = running.iter().filter(|r| &r.profile == profile).count() >= per_profile;
+                            let holds = |r: &&Running| r.beside.is_none() && !r.profile.is_empty() && r.priority < Priority::Urgent && (!of_profile || &r.profile == profile);
+                            if full
+                                && let Some(r) = running.iter().find(holds)
+                                && !running.iter().any(|r| crate::lock::makes_way(&r.item))
+                                && crate::lock::make_way(&r.item)
+                            {
+                                progress(&format!("task `{}` waits for an agent: {} makes way after its current step", s.name, r.item));
+                            }
                             continue;
                         }
                         // A scouting holds its goal, so that nothing else plans it meanwhile.

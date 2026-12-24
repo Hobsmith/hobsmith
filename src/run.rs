@@ -339,8 +339,8 @@ impl Run<'_> {
                 return Ok(self.summary("paused", format!("paused before `{}`; it goes on from there", self.walk.node)));
             }
             if crate::lock::makes_way(&self.item) {
-                self.say(&format!("makes way for an urgent item before `{}`; it goes on from there later", self.walk.node));
-                return Ok(self.summary("paused", "made way for an urgent item"));
+                self.say(&format!("makes way before `{}`; it goes on from there later", self.walk.node));
+                return Ok(self.summary("paused", "made way for something more pressing"));
             }
             self.take_up_text()?;
             let name = self.walk.node.clone();
