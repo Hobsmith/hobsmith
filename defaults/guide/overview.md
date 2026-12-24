@@ -14,10 +14,10 @@ checks their results and merges them.
 
 | Term | Meaning |
 |---|---|
-| **Product** | the repository Hobsmith serves: code, the Syscribe model and a `hobsmith/` folder of configuration |
+| **Product** | the repository Hobsmith serves: its files (code, texts, whatever is made there), the Syscribe model and a `hobsmith/` folder of configuration |
 | **Work item** | a Syscribe `PlanningItem` that carries the stereotype `Hobsmith::WorkItem` with a `kind` |
 | **Goal** | a work item of kind `goal`: it is planned, not driven. Hobsmith asks an agent to propose the items that achieve it |
-| **Kind** | a type of work (`code`, `model-work`, ...) with the paths it may write, and a workflow |
+| **Kind** | a type of work (`code`, `text`, `model-work`, ...) with the paths it may write, and a workflow |
 | **Workflow** | a graph of nodes the product writes for each kind. Hobsmith walks it and decides nothing itself |
 | **Node** | one step of a workflow: an agent, a command, a group of commands, a built-in action or a person |
 | **Verdict** | the word a node answers with (`pass`, `revise`, `done`, ...). An edge of the graph follows each verdict |

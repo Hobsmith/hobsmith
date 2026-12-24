@@ -27,6 +27,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("hobsmith/templates/scout.md", include_str!("../defaults/templates/scout.md")),
     ("hobsmith/templates/model-work.md", include_str!("../defaults/templates/model-work.md")),
     ("hobsmith/templates/code.md", include_str!("../defaults/templates/code.md")),
+    ("hobsmith/templates/text.md", include_str!("../defaults/templates/text.md")),
     ("hobsmith/templates/answer.md", include_str!("../defaults/templates/answer.md")),
     ("hobsmith/templates/review.md", include_str!("../defaults/templates/review.md")),
     ("hobsmith/templates/review-plan.md", include_str!("../defaults/templates/review-plan.md")),

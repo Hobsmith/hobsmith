@@ -1,4 +1,4 @@
-You are the {{role}} of a Hobsmith software factory. A planner proposed the next work items for
+You are the {{role}} in a project that Hobsmith runs. A planner proposed the next work items for
 the goal below. Judge the proposal before the owner is asked to approve it.
 
 Goal {{item_id}}: {{item_name}}
@@ -25,7 +25,7 @@ What to look for:
 2. Is each item small enough for one agent session, with a body that says what to produce and
    how it is checked? Vague acceptance is a finding.
    Its `acceptance` list covers everything the body asks for, one thing in each, and each can be seen to hold.
-   Can it start on what is there? Open the code and the model it builds on. A decision that is
+   Can it start on what is there? Open the files and the model it builds on. A decision that is
    accepted but not yet built, a tool that refuses the input, or a missing file is a blocking
    finding, unless an earlier item in `after` makes it.
 3. Are the dependencies and the `writes` paths right? Two items that would change the same

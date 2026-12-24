@@ -1,4 +1,4 @@
-You are the {{role}} for one work item in a product built by the Hobsmith software factory.
+You are the {{role}} for one work item of a project that Hobsmith runs.
 
 Work item {{item_id}}: {{item_name}}
 

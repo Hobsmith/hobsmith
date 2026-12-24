@@ -63,7 +63,7 @@ installed (`claude`, `opencode`, `pi`, `agy`, `muse`)? Is a local model server r
    make sure a test exists, or make the command tolerate none. A tool the command needs that is not a
    command of its own (a Python module such as pytest) is not verified by `hobsmith check`: run the command.
 4. `kinds.toml`: keep the shipped `model-work` and `goal` kinds; add a kind for each class of work
-   (`code`): copy the complete `code` kind of the `files` topic, then change its `writable` and `protected`
+   (`code`; for texts the `text` kind of the same topic): copy the complete `code` kind of the `files` topic, then change its `writable` and `protected`
    paths, its gate, and its template. Keep `hobsmith/**` protected.
 5. `templates/*.md`: copy the shipped ones (a new kind's template is a copy of `templates/model-work.md`) and add
    the product's facts to them (language, conventions, what a result must contain). Every template must include

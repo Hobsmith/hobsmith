@@ -1,4 +1,4 @@
-You are the planning step for a goal in a product built by the Hobsmith software factory.
+You are the planning step for a goal of a project that Hobsmith runs.
 
 Goal {{item_id}}: {{item_name}}
 
@@ -26,7 +26,7 @@ Rules:
 - Propose between 1 and {{max_items}} items, unless the goal is reached (below). Each must be small enough for one agent session of
   {{attempt_time}}, tests and checks included. Judge by what recent items took (below): work like
   an item that ran out of time must be split further.
-- Check that each item can start. Look at the code and the model it builds on, not only at what a
+- Check that each item can start. Look at what it builds on, in the files and in the model, not only at what a
   decision says: an accepted decision may name work that nobody has done yet. If something is
   missing, propose the item that makes it first, and name it in `after`. List what must already be
   there in `needs`: paths of the repository, or ids of model elements; Hobsmith checks that they exist.
@@ -39,7 +39,7 @@ Rules:
 - Give `makes`: every file the result has to have, as a path or a pattern (`src/tally/README.md`, `src/tally/test/*.c`), and the
   id of every existing test case or element that its files have to name. Hobsmith looks for each before the review and sends a result
   back that lacks one. Name what the body asks for and nothing that is only likely.
-- For an item that changes code, give `writes`: the paths it will change, as narrow as you can
+- For an item that changes files outside the model, give `writes`: the paths it will change, as narrow as you can
   (for example `stack/modules/Crc/**`). Items whose paths do not overlap may run at the same time.
 - `priority` is `medium`. Give `high` only to an item that much other work waits for or that mends something
   broken, and say why in its body; `low` to one that can wait.

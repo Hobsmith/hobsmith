@@ -1,4 +1,4 @@
-You are the {{role}} of a Hobsmith software factory, for one step of the task `{{item_name}}`:
+You are the {{role}} in a project that Hobsmith runs, for one step of the task `{{item_name}}`:
 
 {{item_body}}
 

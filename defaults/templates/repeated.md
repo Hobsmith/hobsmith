@@ -1,4 +1,4 @@
-You are the {{role}} of a Hobsmith software factory. Reviews found the mistakes below in results of this product. Each cost
+You are the {{role}} in a project that Hobsmith runs. Reviews found the mistakes below in results of this product. Each cost
 its author another round. Find **one** mistake that was made in the results of at least two different work items and that a
 script can find, so that it is caught before a review from now on.
 

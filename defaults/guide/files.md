@@ -273,6 +273,60 @@ agent of this kind must know), make sure the checks it names exist, and run `hob
 has a `workflow` refuses these; one that has none gets the graph they mean. Write new configuration
 as a workflow.
 
+### A kind for texts
+
+Nothing in Hobsmith is made for code alone: a kind says which files may change, who does it and what is looked at. A check is any command, so it can count the
+sections of a report, compare the terms of a translation with a glossary, or look for claims without a source. What no program can decide is judged by an agent
+or a person. `hobsmith init` brings a template for a writer, `templates/text.md`; the review template serves as it is:
+
+```toml
+# check: kinds
+[kind.text]
+description = "Write and change the texts of the project"
+writable = ["texts/**"]
+protected = ["model/**", "hobsmith/**"]
+
+[kind.text.workflow]
+start = "writer"
+
+[kind.text.workflow.node.writer]
+role = "writer"
+profile = "author"
+template = "templates/text.md"
+on = { done = "gate", failed = "writer", breach = "restart", unchanged = "hold", nothing = "end", blocked = "person", ask = "person" }
+limit = { visits = 4, on = "end" }
+
+[kind.text.workflow.node.gate]
+all = ["model-valid"]                   # put a check of your own here; or leave the step out, and let `done` lead to `editor`
+on = { pass = "editor", fail = "writer" }
+
+[kind.text.workflow.node.editor]
+role = "editor"
+profile = "reviewer"
+template = "templates/review.md"
+changes = false
+on = { pass = "land", revise = "writer", owner = "hold" }
+limit = { visits = 3, on = "hold" }
+
+[kind.text.workflow.node.restart]
+action = "hobsmith:restart"
+on = { done = "writer" }
+
+[kind.text.workflow.node.land]
+action = "hobsmith:merge"
+
+[kind.text.workflow.node.hold]
+action = "hobsmith:hold"                # a person reads it before it counts
+
+[kind.text.workflow.node.end]
+action = "hobsmith:pause"
+```
+
+- A kind without any command check is fine: then its judges decide alone, and they always see the whole result.
+- Planted faults (`hobsmith:plant-faults`) and the proof without the change (`hobsmith:prove`) are for code; leave them out here.
+- A second judge with a narrow question finds what one with a broad one misses: does each number have its source; would a newcomer understand it?
+- For what is not made of files, such as an answer to a mail, define a `[task]`.
+
 ## Finding work nobody asked for
 
 A **gap rule** turns what a query finds missing into work items, with no agent and no judgement:

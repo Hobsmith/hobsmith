@@ -4,7 +4,7 @@
 
 > Syscribe writes it down. Hobsmith builds it while you sleep.
 
-Hobsmith is a software factory of AI agents that runs on your own machine. It takes work items from a
+Hobsmith is a factory of AI agents that runs on your own machine, for software and for any other work whose results are files. It takes work items from a
 [Syscribe](https://github.com/sjames/syscribe) model, has agents do them one by one, checks and reviews every result, and merges what
 passes. Requirements, decisions, tests and results stay linked, in plain files in your git repository.
 
