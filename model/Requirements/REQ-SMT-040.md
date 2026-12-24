@@ -1,29 +1,29 @@
 ---
 type: Requirement
 id: REQ-SMT-040
-name: "Hobsmith shall initialise and work from one top-level repository for a product or product line"
-status: review
+name: "A project shall be one folder in git that Hobsmith sets up and finds"
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
   - REQ-SMT-001
   - REQ-SMT-005
 breakdownAdr: ADR-SMT-019
+amendments:
+  - date: 2026-12-24
+    by: claude
+    reason: "One repository without a manifest; no migration is promised; every command finds the project from below; approved by the owner on 24 December 2026"
+    kind: scope-change
+    ref: ADR-SMT-053
 verificationMethod: test
 ---
-
-Hobsmith shall provide commands that create and maintain the top-level repository of a product or
-product line, and shall take the model, the factory configuration, the agent assets and the
-component manifest from that repository.
-
-1. {#init} `hobsmith init` shall create the layout so that, without further editing, the model validates and the configuration loads.
-2. {#no-overwrite} `hobsmith init` shall not overwrite or remove an existing file. In a repository that has part of the layout it shall add what is missing and report what it left unchanged.
-3. {#located} Every Hobsmith command shall find the top-level repository from the directory it is run in, and shall say so when there is none.
-4. {#manifest} Hobsmith shall take the repositories that make up the product, and the commit of each, from the manifest in the top-level repository, and shall provide commands to add a repository and to change a pinned commit.
-5. {#one-commit} A commit of the top-level repository shall identify the state of the whole product: the model, the configuration, the assets and the pinned commit of every component.
-6. {#local-only} Hobsmith shall not write the journal, logs, workspaces or any credential into the top-level repository.
-7. {#version} The layout shall carry a version. Hobsmith shall refuse a layout newer than it supports, naming both versions, and shall offer to migrate an older one.
-8. {#check} Hobsmith shall provide a command that checks the layout, the configuration and the external tools, and reports each problem with what to do about it.
+1. {#ready-at-once} `hobsmith init` shall create a layout that is valid without any further editing.
+2. {#never-overwrite} `hobsmith init` shall change no file that exists. It shall add what is missing and say what it left alone.
+3. {#found} Every command shall find the project from any folder below it, and say so when there is none.
+4. {#all-in-git} Model, workflow, skills and settings shall be in the repository, so that one commit names the state of the whole project.
+5. {#nothing-private} Hobsmith shall write no logs, workspaces or keys into the project's folder.
+6. {#version} The settings shall carry a version. Hobsmith shall refuse one it cannot read, naming both versions.
+7. {#check} One command shall check settings, tools and agents, and say for each problem what to do.
 
 ## Rationale
 

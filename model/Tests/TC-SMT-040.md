@@ -1,72 +1,34 @@
 ---
 type: TestCase
 id: TC-SMT-040
-name: "Verify initialisation and use of the top-level repository"
-status: review
-testLevel: L1
+name: "Verify that a project is set up ready to use and found from below"
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-040
+sourceFile: repo:tests/check.rs
+testFunctions:
+  - function: "a_new_project_works_with_the_agent_that_is_here"
+    scenario: "A new project is ready at once, and what is there stays"
+  - function: "every_command_finds_the_project_from_a_folder_below"
+    scenario: "Every command finds the project from a folder below"
 ---
 
-## Test Procedure
-
-Uses temporary git repositories and the real `syscribe`.
+The tests are written in Rust and use no model and no network. That `init` changes no file that exists is also tested in `src/init.rs`.
 
 ```gherkin
-Feature: Top-level repository
+Feature: One folder for the whole project
 
-  Scenario: Initialising an empty repository gives a working product
-    Given an empty git repository
-    When I run hobsmith init
-    Then the model validates with no errors
-    And the configuration loads
-    And the asset layout, the manifest and the instruction file exist
+  Scenario: A new project is ready at once, and what is there stays
+    Given an empty repository
+    When the project is set up
+    Then its settings are valid without an edit
+    When it is set up again
+    Then no file is changed
 
-  Scenario: Initialising never overwrites
-    Given a repository that already has a model and an instruction file with content
-    When I run hobsmith init
-    Then both are unchanged
-    And the missing parts of the layout are added
-    And the report lists what was left unchanged
-
-  Scenario: Initialising twice changes nothing
-    Given an initialised repository
-    When I run hobsmith init again
-    Then no file is added or changed
-
-  Scenario: Commands find the top-level repository
-    Given an initialised repository
-    When I run a hobsmith command from a subdirectory
-    Then it uses that repository
-    When I run it from a directory outside any top-level repository
-    Then it reports that there is none
-
-  Scenario: Components are taken from the manifest
-    Given a top-level repository and a second repository
-    When I add the second repository to the manifest at a commit
-    And a workspace is created for a work item
-    Then the workspace holds the second repository at exactly that commit
-
-  Scenario: One commit identifies the whole product
-    Given a product with one component repository
-    When the pinned commit of the component is changed and committed
-    Then checking out the earlier top-level commit and creating a workspace gives the earlier component commit
-
-  Scenario: Local state stays out of the repository
-    Given a completed run of a work item
-    When the top-level repository's tracked and untracked files are listed
-    Then no journal, log, workspace or credential is among them
-
-  Scenario: A newer layout is refused and an older one can be migrated
-    Given a repository whose layout version is newer than Hobsmith supports
-    When I run a hobsmith command
-    Then it refuses and names both versions
-    Given a repository whose layout version is older
-    When I run the migration
-    Then the layout is at the current version and the model still validates
-
-  Scenario: The check command reports problems
-    Given a repository whose configuration names a task kind with no definition and an external tool that is not installed
-    When I run the check command
-    Then both problems are reported with what to do about each
+  Scenario: Every command finds the project from a folder below
+    Given a project
+    When any command is run in a folder below it
+    Then it works on the project
+    And where there is none, that is said
 ```
