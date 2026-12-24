@@ -1180,6 +1180,7 @@ impl Run<'_> {
         let changed = w.changed_paths()?;
         let scratch = self.cfg.state_dir().join("work").join(format!("{}-checks", self.item));
         let checks = crate::workspace::run_named_checks(self.cfg, &names, &w, &changed, &scratch)?;
+        self.tell_broken(&checks);
         let judged = format!("tree {}", git(&w.dir, &["write-tree"])?);
         for c in &checks {
             self.journal.record_verdict(None, &Verdict { item: self.item.clone(), check: c.check.clone(), sort: "command".into(), verdict: c.verdict.clone(), judged: judged.clone(), evidence: c.output.clone() })?;
@@ -1199,6 +1200,14 @@ impl Run<'_> {
         self.walk.add_findings();
         self.walk.gate_runs = checks;
         verdict("fail", sig)
+    }
+
+    /// The owner hears of a check that fails on the product's branch itself (REQ-SMT-016).
+    fn tell_broken(&mut self, runs: &[CheckRun]) {
+        if let Some(what) = crate::broken::note(self.cfg, &self.walk.base, runs) {
+            self.say(&what);
+            crate::notify::alarm(self.local, &self.cfg.project.product.name, "failed", "", &what);
+        }
     }
 
     /// Whether the tests notice faults planted in the result (ADR-SMT-043). The author hears once of those
@@ -1412,6 +1421,7 @@ impl Run<'_> {
         let changed = clean.changed_paths()?;
         let runs = crate::workspace::run_named_checks(self.cfg, &names, &clean, &changed, &work.join(format!("{}-clean-checks", self.item)))?;
         let _ = std::fs::remove_dir_all(&dir);
+        self.tell_broken(&runs);
         for c in &runs {
             self.journal.record_verdict(None, &Verdict { item: self.item.clone(), check: c.check.clone(), sort: "command".into(), verdict: c.verdict.clone(), judged: commit.to_string(), evidence: c.output.clone() })?;
         }

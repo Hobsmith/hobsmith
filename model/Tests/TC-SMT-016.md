@@ -1,34 +1,27 @@
 ---
 type: TestCase
 id: TC-SMT-016
-name: "Verify the baseline check on the base commit"
-status: review
-testLevel: L1
+name: "Verify that a failure that was there before is not blamed on a result, and is told"
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-016
+sourceFile: repo:tests/drive.rs
+testFunctions:
+  - function: "the_owner_hears_once_of_a_check_that_was_broken_before"
+    scenario: "The owner hears once of a check that was broken before"
 ---
 
-## Test Procedure
-
-Uses a fake check runner.
+The test is written in Rust and uses no model and no network: a script takes the place of the agent. When a check counts as mended is
+shown by `a_broken_check_is_told_once_until_it_passes_again` in `src/broken.rs`.
 
 ```gherkin
-Feature: Baseline
+Feature: A failure that was there before
 
-  Scenario: A failing baseline prevents the agent from starting
-    Given a work item whose check fails on the base commit
-    When Hobsmith runs the work item
-    Then no agent is started
-    And the report names the failing check
-
-  Scenario: A recorded baseline verdict is reused
-    Given a base commit for which passing verdicts of the same checks are already recorded
-    When Hobsmith runs the work item
-    Then the checks are not run again on the base commit
-    And the agent is started
-
-  Scenario: A passing baseline lets the attempt start
-    Given a work item whose checks pass on the base commit
-    When Hobsmith runs the work item
-    Then the agent is started after the baseline run
+  Scenario: The owner hears once of a check that was broken before
+    Given a check that fails on the product's branch
+    When two items are worked on
+    Then both results are merged, and neither is blamed for it
+    And the owner is told of the broken check once
+    And the status names it
 ```

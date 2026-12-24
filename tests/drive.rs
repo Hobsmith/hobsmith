@@ -1867,6 +1867,23 @@ finish"#);
 }
 
 #[test]
+fn the_owner_hears_once_of_a_check_that_was_broken_before() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010", "PI-DM-011"]);
+    let f = p.root().join("hobsmith/components.toml");
+    let t = std::fs::read_to_string(&f).unwrap();
+    std::fs::write(&f, t.replace("run = \"syscribe -m model validate\"", "run = \"false\"")).unwrap();
+    p.git(&["commit", "-qam", "a broken check"]);
+    let o = text(&p.run(&["drive"]));
+    assert!(done(&p.root(), "PI-DM-010") && done(&p.root(), "PI-DM-011"), "neither is blamed for it: {o}");
+    assert_eq!(o.matches("`model-valid` fails on the product's branch already").count(), 1, "{o}");
+    let s = text(&p.run(&["status"]));
+    assert!(s.contains("BROKEN    check `model-valid`"), "{s}");
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

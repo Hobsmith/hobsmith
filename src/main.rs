@@ -887,7 +887,7 @@ fn run(cli: &Cli) -> Result<i32> {
                 hobsmith::notify::alarm(&local, &cfg.project.product.name, "stalled", "", &format!("the driving process {pid} is stalled: {}", stalled.join("; ")));
             }
             if cli.json {
-                println!("{}", json!({"shape": SHAPE, "status": {"driver": alive.then_some(pid), "heartbeat_age": age, "runs": runs, "stalled": stalled, "waiting_on_person": waiting, "reviews": reviews, "health": health}}));
+                println!("{}", json!({"shape": SHAPE, "status": {"driver": alive.then_some(pid), "heartbeat_age": age, "runs": runs, "stalled": stalled, "waiting_on_person": waiting, "reviews": reviews, "health": health, "broken_checks": hobsmith::broken::known(&cfg)}}));
             } else {
                 if alive {
                     println!("driver    process {pid}, heartbeat {} s ago", age.unwrap_or(0));
@@ -908,6 +908,9 @@ fn run(cli: &Cli) -> Result<i32> {
                 }
                 for s in &stalled {
                     println!("STALLED   {s}");
+                }
+                for (check, at) in &hobsmith::broken::known(&cfg) {
+                    println!("BROKEN    check `{check}` fails on the product's branch itself (seen at {}); it protects no result", &at[..at.len().min(12)]);
                 }
                 for (item, reason) in &waiting {
                     println!("person    {item}  {reason}");

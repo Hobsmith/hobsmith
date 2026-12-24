@@ -182,6 +182,7 @@ wait.
 | `hobsmith check` fails | its message names the file and key | fix that key; re-run |
 | An item waits ("turn: person") | `hobsmith next`, the item's questions | answer it, or add a node so the graph decides next time |
 | An item is held on `hobsmith/<id>` | `hobsmith history <id>` | an `owner` verdict, a conflict its author could not resolve, or a dirty checkout: `hobsmith accept` or `hobsmith send-back` |
+| `status` says `BROKEN check` | the check itself, on the product's branch | it failed before any result was made, so it is held against none and finds no new fault: mend it first. You get an alarm (`failed`) once until it passes again |
 | An item failed with attempts used up | `hobsmith history`, `hobsmith log` | read the digest; split or rewrite the item, or raise the profile's limits |
 | An agent refused (changed a protected path) | the attempt's reason | the template or a skill should say what it may write |
 | The driver is stalled (`status` exit 1) | `heartbeat.json`, `hobsmith log --follow` | a hung agent or model server; stop the drive, restart it |

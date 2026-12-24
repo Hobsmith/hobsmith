@@ -19,6 +19,7 @@ pub mod serve;
 pub mod watch;
 pub mod drive;
 pub mod brief;
+pub mod broken;
 pub mod bridge;
 pub mod ids;
 pub mod init;
