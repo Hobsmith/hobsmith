@@ -23,6 +23,7 @@ pub mod bridge;
 pub mod ids;
 pub mod init;
 pub mod journal;
+pub mod live;
 pub mod local;
 pub mod lock;
 pub mod merge;

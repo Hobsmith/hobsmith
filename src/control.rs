@@ -252,7 +252,21 @@ fn note(cfg: &Config, client: &mut ModelClient, item: &str, text: &str, by: &str
     client.apply_checked(&[Op { op: "update".into(), r#type: None, parent: None, r#ref: Some(item.into()), fields: json!({}), doc: Some(doc) }])?;
     client.reload()?;
     commit_model_files(&cfg.root, client, item, &[], &format!("{item}: a note of {by}"))?;
-    Ok(format!("the note is in the text of {item}; {}", if running { "its author gets it after the current step" } else { "it counts when the item runs" }))
+    let whole = crate::acceptance::item_text(&client.call("get_element", json!({"ref": item, "detail": true}))?);
+    let told = crate::live::tell(
+        item,
+        &format!(
+            "A note of {by} on the item that you are working on. It stands in the item's text now, and comes first where it differs from what you were asked before:\n\n{}\n\nGo on with your work with it. Bring what you have done already in line with it, and your result file too.",
+            text.trim()
+        ),
+        &whole,
+    );
+    let when = match (told, running) {
+        (true, _) => "its author is told now, and has it with the next step",
+        (false, true) => "its author gets it after the current step",
+        (false, false) => "it counts when the item runs",
+    };
+    Ok(format!("the note is in the text of {item}; {when}"))
 }
 
 fn prioritise(cfg: &Config, client: &mut ModelClient, item: &str, priority: Priority, by: &str) -> Result<String> {

@@ -78,6 +78,7 @@ pub(crate) fn run_request(cfg: &Config, profile: &Profile, ws: &Workspace, brief
         hand_over_at: None,
         judges: false,
         answers: false,
+        author_of: None,
     }
 }
 

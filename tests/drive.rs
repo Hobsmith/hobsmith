@@ -1839,3 +1839,45 @@ verdicts = ["fine"]
     assert_eq!(calls, ["author", "triager", "reviewer"], "{}", p.log());
     assert!(p.log().contains("PI-DM-010: goes on at `gate`"), "{}", p.log());
 }
+
+/// Claude Code as far as Hobsmith sees it: it reads messages line by line, says each again, and ends a turn with a result.
+const CLAUDE: &str = r#"#!/bin/bash
+[ "$1" = --version ] && { echo fake 1; exit 0; }
+n=0; echo '{"type":"system","subtype":"init"}'
+while IFS= read -r l; do
+  n=$((n+1)); printf '%s\n' "$l" >> "$FAKE/heard"; echo '{"type":"user","isReplay":true,"message":{}}'
+  if [ $n = 1 ]; then touch "$FAKE/writing"; while [ ! -f "$FAKE/go" ]; do sleep .1; done; fi
+  id=$(grep -o 'REQ-DM-[0-9]* to' .hobsmith/brief.md | head -1 | grep -o 'REQ-DM-[0-9]*')
+  printf -- '---\ntype: Requirement\nid: %s\nname: "do a thing, version %s"\nstatus: draft\nreqClass: stakeholder\nverificationMethod: test\n---\n\nThe demo shall do a thing, version %s.\n' $id $n $n > model/Requirements/$id.md
+  echo '{"status": "finished", "summary": "did it", "notes": ""}' > .hobsmith/result.json
+  echo '{"type":"result","is_error":false,"total_cost_usd":0.0'$n',"usage":{"input_tokens":1,"output_tokens":10}}'
+done
+"#;
+
+#[test]
+fn a_note_reaches_an_agent_that_takes_messages_while_it_works() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    std::fs::write(p.path("claude"), CLAUDE).unwrap();
+    assert!(Command::new("chmod").arg("+x").arg(p.path("claude")).status().unwrap().success());
+    let f = p.root().join("hobsmith/profiles.toml");
+    let t = std::fs::read_to_string(&f).unwrap().replacen("[profile.author]\necosystem = \"opencode\"", "[profile.author]\necosystem = \"claude\"", 1);
+    std::fs::write(&f, format!("{t}\n[ecosystem.claude]\nadapter = \"claude-code\"\nsignin = \"none\"\nprogram = \"{}\"\n", p.path("claude").display())).unwrap();
+    p.git(&["commit", "-qam", "another agent"]);
+    p.script("reviewer", r#"cp .hobsmith/brief.md "$FAKE/reviewer.md"; judge pass"#);
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the author", || p.path("fake/writing").exists());
+    let o = text(&p.run(&["note", "PI-DM-010", "It shall be blue.", "--by", "ann"]));
+    assert!(o.contains("its author is told now"), "{o}");
+    std::fs::write(p.path("fake/go"), "").unwrap();
+    p.wait("the end", || p.log().contains("PI-DM-010: done"));
+    let heard = std::fs::read_to_string(p.path("fake/heard")).unwrap();
+    assert_eq!(heard.lines().count(), 2, "{heard}");
+    assert!(heard.lines().nth(1).unwrap().contains("A note of ann") && heard.contains("It shall be blue."));
+    // It went on in the same session, and nothing was begun anew for it.
+    assert!(p.log().contains("its author took up the note while it worked") && !p.log().contains("goes back to `author`"), "{}", p.log());
+    assert_eq!((p.log().matches("with author (").count(), p.calls("reviewer")), (1, 1), "{}", p.log());
+    assert!(p.requirements().contains("version 2") && std::fs::read_to_string(p.path("fake/reviewer.md")).unwrap().contains("It shall be blue."));
+}

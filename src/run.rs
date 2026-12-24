@@ -410,6 +410,14 @@ impl Run<'_> {
     /// from the result with the new text, wherever the walk is: what is judged is what is asked for now.
     fn take_up_text(&mut self) -> Result<()> {
         let Some(text) = self.new_text()? else { return Ok(()) };
+        if crate::live::knew(&self.item, &text) {
+            self.journal.event("item_text", Some(&self.item), json!({"before": self.walk.node, "while_working": true}));
+            self.say("its author took up the note while it worked");
+            self.walk.body = text.clone();
+            self.body = text;
+            self.save();
+            return Ok(());
+        }
         let old = std::mem::replace(&mut self.body, text.clone());
         self.walk.body = text;
         let added: Vec<&str> = self.body.lines().filter(|l| !l.trim().is_empty() && !old.lines().any(|o| o == *l)).collect();
@@ -575,6 +583,7 @@ impl Run<'_> {
             self.say(&format!("attempt {} with {profile_name} ({})", attempt.number, profile.model));
             let mut req = run_request(self.cfg, profile, &w, text, log.clone(), self.ref_dirs.clone());
             let keeps = adapter.keeps_sessions(&req.sandbox);
+            req.author_of = (v.node.changes != Some(false)).then(|| self.item.clone());
             req.write_by = profile.write_by().filter(|_| keeps);
             req.hand_over_at = profile.hand_over_for(&self.item).filter(|_| keeps);
             // The workspace is at the same place, as that session left it.

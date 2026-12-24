@@ -74,6 +74,8 @@ pub struct RunRequest {
     /// The agent changes nothing and answers in its result file only: a planner or a scout. That file is
     /// what `write_by` waits for.
     pub answers: bool,
+    /// The item whose author this is: notes on it reach the session while it works, where the agent takes messages.
+    pub author_of: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -137,14 +139,28 @@ pub const ADAPTERS: &[&str] = &["claude-code", "opencode", "pi", "antigravity", 
 
 /// `supervise_keeping` with every line kept, no pause and a new log.
 pub fn supervise(cmd: Command, stdin_text: &str, log: &Path, time_limit: Duration, silence: Duration) -> Result<Supervised> {
-    supervise_keeping(cmd, stdin_text, log, time_limit, silence, |_| true, None, None, false)
+    supervise_keeping(cmd, stdin_text, log, time_limit, silence, |_| true, None, None, false, None)
 }
+
+/// How to talk to an agent that reads messages while it works. Its input stays open until it is done and has taken up all of them.
+pub struct Talks {
+    pub session: crate::live::Session,
+    /// A message as the agent reads it, one line.
+    pub wrap: fn(&str) -> String,
+    /// Whether a line of its output says that it has taken up a message.
+    pub taken: fn(&str) -> bool,
+    /// Whether a line says that it is done with what it had, and if so, whether well.
+    pub done: fn(&str) -> Option<bool>,
+}
+
+/// How long an agent that is done may take to take up a note that it was handed.
+const NOTE_GRACE: Duration = Duration::from_secs(60);
 
 /// Run `cmd` in its own process group, feed it `stdin_text`, log each output line to `log`,
 /// and stop the whole group when it runs past `time_limit` or prints nothing for `silence`.
 /// A line that `keep` refuses counts as a sign of life and is otherwise dropped.
 #[allow(clippy::too_many_arguments)]
-pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_limit: Duration, silence: Duration, keep: fn(&str) -> bool, mut pause: Option<Pause>, full: Option<&dyn Fn(&str) -> bool>, go_on: bool) -> Result<Supervised> {
+pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_limit: Duration, silence: Duration, keep: fn(&str) -> bool, mut pause: Option<Pause>, full: Option<&dyn Fn(&str) -> bool>, go_on: bool, talks: Option<&Talks>) -> Result<Supervised> {
     if let Some(dir) = log.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -164,13 +180,22 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
     let mut child = cmd.spawn().with_context(|| format!("starting the agent `{program}`"))?;
     let pgid = child.id() as i32;
     crate::lock::register_agent(pgid);
-    {
+    // What is sent here is written to the agent; its input ends when the sender is dropped.
+    let mut input = {
         let mut stdin = child.stdin.take().context("agent stdin")?;
-        let text = stdin_text.to_string();
+        let (tx, rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {
-            let _ = stdin.write_all(text.as_bytes());
+            for text in rx {
+                if stdin.write_all(text.as_bytes()).and_then(|()| stdin.flush()).is_err() {
+                    break;
+                }
+            }
         });
-    }
+        let _ = tx.send(talks.map_or_else(|| stdin_text.to_string(), |t| (t.wrap)(stdin_text)));
+        talks.is_some().then_some(tx)
+    };
+    // Messages it was handed, the brief first, and those that it took up; and since when it is done.
+    let (mut handed, mut took, mut rests_since) = (1usize, 0usize, None::<Instant>);
     let (tx, rx) = mpsc::channel::<String>();
     let out = child.stdout.take().context("agent stdout")?;
     let err = child.stderr.take().context("agent stderr")?;
@@ -200,6 +225,20 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
                 last = Instant::now();
                 rests = pause.as_ref().is_some_and(|p| (p.at_rest)(&l));
                 filled = full.is_some_and(|f| f(&l));
+                if let (Some(t), true) = (talks, input.is_some()) {
+                    if (t.taken)(&l) {
+                        took += 1;
+                    }
+                    match (t.done)(&l) {
+                        Some(true) => rests_since = Some(Instant::now()),
+                        // It failed: nothing more is to be expected of it.
+                        Some(false) => {
+                            t.session.close(false);
+                            input = None;
+                        }
+                        None => rests_since = None,
+                    }
+                }
                 if !keep(&l) {
                     continue;
                 }
@@ -210,6 +249,18 @@ pub fn supervise_keeping(mut cmd: Command, stdin_text: &str, log: &Path, time_li
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if let (Some(t), Some(tx)) = (talks, &input) {
+            for note in t.session.notes() {
+                let _ = tx.send((t.wrap)(&note));
+                handed += 1;
+            }
+            if let Some(since) = rests_since {
+                let all = took >= handed;
+                if (all || since.elapsed() > NOTE_GRACE) && t.session.close(all) {
+                    input = None;
+                }
+            }
         }
         if start.elapsed() > time_limit {
             timed_out = true;
@@ -340,10 +391,24 @@ impl ClaudeCode {
             "--settings",
             &settings.to_string(),
         ]);
+        if req.author_of.is_some() {
+            c.args(["--input-format", "stream-json", "--replay-user-messages"]);
+        }
         for d in &req.read_only_dirs {
             c.arg("--add-dir").arg(d);
         }
         c
+    }
+
+    /// Claude Code takes messages while it works, says each of them again when it takes it up, and is done with a `result`; a message
+    /// that comes too late for that gets a turn of its own (tried with 2.1.354).
+    fn talks(item: &str) -> Talks {
+        Talks {
+            session: crate::live::Session::open(item),
+            wrap: |text| format!("{}\n", serde_json::json!({"type": "user", "message": {"role": "user", "content": text}})),
+            taken: |l| l.contains("\"isReplay\"") && serde_json::from_str::<Value>(l).is_ok_and(|e| e["type"] == "user" && e["isReplay"] == true),
+            done: |l| serde_json::from_str::<Value>(l).ok().filter(|e| e["type"] == "result").map(|e| e["is_error"] != true),
+        }
     }
 
     /// Rules refusing every file-writing tool under each folder. Claude Code reads a rule path
@@ -361,8 +426,12 @@ impl ClaudeCode {
 
     /// Usage from the final `result` event, in the units Claude Code reports.
     pub fn usage(lines: &[String]) -> Vec<Usage> {
-        let result = lines.iter().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|e| e.get("type").and_then(Value::as_str) == Some("result"));
-        let get = |p: &str| result.as_ref().and_then(|r| r.pointer(p)).and_then(Value::as_f64);
+        // A note that came late had a turn of its own, with a result of its own: its tokens add up, its cost is that of the whole.
+        let results: Vec<Value> = lines.iter().filter(|l| l.contains("\"result\"")).filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|e| e["type"] == "result").collect();
+        let get = |p: &str| {
+            let all: Vec<f64> = results.iter().filter_map(|r| r.pointer(p).and_then(Value::as_f64)).collect();
+            if p == "/total_cost_usd" { all.last().copied() } else { all.into_iter().reduce(|a, b| a + b) }
+        };
         vec![
             Usage { unit: "input_tokens".into(), value: get("/usage/input_tokens") },
             Usage { unit: "output_tokens".into(), value: get("/usage/output_tokens") },
@@ -383,7 +452,8 @@ impl Adapter for ClaudeCode {
         let _ = std::fs::remove_file(&req.result_path);
         let mut cmd = Self::command(req);
         crate::sandbox::guard_signals(&mut cmd);
-        let sup = supervise(cmd, &req.brief, &req.log_path, req.time_limit, req.silence_limit)?;
+        let talks = req.author_of.as_deref().map(Self::talks);
+        let sup = supervise_keeping(cmd, &req.brief, &req.log_path, req.time_limit, req.silence_limit, |_| true, None, None, false, talks.as_ref())?;
         let result = read_result(&req.result_path);
         let (exit, detail) = classify(&sup, result.as_ref());
         let program = req.program.clone().unwrap_or_else(|| PathBuf::from("claude"));
@@ -581,7 +651,7 @@ fn converse(req: &RunRequest, program: &Path, talk: &Talk) -> Result<RunOutcome>
     };
     let send = |session: Option<&str>, message: &str, pause: Option<Pause>, watch: bool, limit: Duration, go_on: bool| {
         let (cmd, input) = (talk.command)(session, message);
-        supervise_keeping(cmd, &input, &req.log_path, limit, req.silence_limit, talk.keep, pause, if watch { Some(&full) } else { None }, go_on)
+        supervise_keeping(cmd, &input, &req.log_path, limit, req.silence_limit, talk.keep, pause, if watch { Some(&full) } else { None }, go_on, None)
     };
     let note_file = req.workdir.join(HANDOVER_FILE);
     let (mut session, mut message) = (req.session.clone(), req.brief.clone());
@@ -1018,7 +1088,7 @@ impl Adapter for Copilot {
         let _ = std::fs::remove_file(Self::usage_path(req));
         let mut cmd = Self::command(req, &std::env::current_exe()?);
         crate::sandbox::guard_signals(&mut cmd);
-        let sup = supervise_keeping(cmd, &req.brief, &req.log_path, req.time_limit, req.silence_limit, Self::keep, None, None, false)?;
+        let sup = supervise_keeping(cmd, &req.brief, &req.log_path, req.time_limit, req.silence_limit, Self::keep, None, None, false, None)?;
         let result = read_result(&req.result_path);
         let (exit, mut detail) = classify(&sup, result.as_ref());
         if exit == ExitClass::AgentError
@@ -1205,7 +1275,7 @@ mod tests {
         RunRequest {
             workdir: "/w".into(), brief: "b".into(), model: "m".into(), time_limit: Duration::from_secs(1), silence_limit: Duration::from_secs(1),
             result_path: "/w/.hobsmith/result.json".into(), log_path: "/s/logs/PI-1-author-1.jsonl".into(), model_dir: "model".into(),
-            read_only_dirs: vec!["/specs".into()], endpoint: endpoint.map(str::to_string), sandbox: sandbox.into(), program: None, session: None, write_by: None, hand_over_at: None, judges: false, answers: false,
+            read_only_dirs: vec!["/specs".into()], endpoint: endpoint.map(str::to_string), sandbox: sandbox.into(), program: None, session: None, write_by: None, hand_over_at: None, judges: false, answers: false, author_of: None,
         }
     }
 
