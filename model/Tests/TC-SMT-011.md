@@ -13,18 +13,20 @@ verifies:
 Uses a fake agent adapter and a temporary model.
 
 ```gherkin
-Feature: Escalation
+Feature: Handing over to a person
 
-  Scenario: Exhausted attempts produce an escalation packet
-    Given attempts that all fail
+  Scenario: The attempts end without a pass
+    Given a workflow that ends in `hobsmith:pause`, and attempts that all fail
     When the run completes
-    Then the exit status is failure
-    And the packet lists each attempt's diff, failing checks and recorded usage
+    Then the exit status is that of an item which waits for a person
+    And the reason is given, and the alarm that is set up was sent
     And the model validates and the work item is not done
+    And the history shows each attempt with its checks and its usage
 
-  Scenario: An agent that declares the task blocked ends the attempts
-    Given an agent that reports the task as blocked with a reason
+  Scenario: An agent that declares the item blocked
+    Given an agent that changes a file and reports the item as blocked with a reason
     When the attempt ends
     Then no further attempt is started
-    And the packet contains the agent's reason
+    And a question on the item gives the agent's reason
+    And the next run goes on from the changed file
 ```
