@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-043
 name: "Hobsmith shall bring what its owner adds to an item to the author who works on it, and to those who judge it"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

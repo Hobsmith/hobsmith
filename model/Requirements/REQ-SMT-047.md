@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-047
 name: "Work that comes back shall be done again when it is due, for as long as its owner wants it"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

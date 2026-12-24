@@ -2,7 +2,7 @@
 type: TestCase
 id: TC-SMT-154
 name: "Verify REQ-SMT-054 (in src/drive.rs)"
-status: review
+status: active
 testLevel: L1
 verifies:
   - REQ-SMT-054

@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-050
 name: "An item shall say what counts as done, and nobody shall judge a result before its author has answered for each of it"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

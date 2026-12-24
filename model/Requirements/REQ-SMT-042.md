@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-042
 name: "Hobsmith shall let its owner follow the work and decide on it at any time, from the command line and on a page"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

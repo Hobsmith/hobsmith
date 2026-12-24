@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-045
 name: "Hobsmith shall do the most pressing work first"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

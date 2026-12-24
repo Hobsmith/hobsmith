@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-051
 name: "What is merged shall have been checked together with what was merged before it"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-054
 name: "A person shall be told what is missing before the first run, in words that say what to do"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

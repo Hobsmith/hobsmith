@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-049
 name: "A message of any channel shall be able to become work, and its sender shall hear of it"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

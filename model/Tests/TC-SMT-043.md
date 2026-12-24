@@ -2,7 +2,7 @@
 type: TestCase
 id: TC-SMT-043
 name: "Verify REQ-SMT-043"
-status: review
+status: active
 testLevel: L4
 verifies:
   - REQ-SMT-043

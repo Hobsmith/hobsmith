@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-052
 name: "Hobsmith shall show how far its checks and its reviews can be trusted"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

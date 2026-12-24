@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-044
 name: "Hobsmith shall lose no work when it is stopped, and shall go on where it was"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

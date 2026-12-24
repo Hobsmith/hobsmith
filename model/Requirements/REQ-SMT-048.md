@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-048
 name: "Plugins shall bring events in and do things outside, within what the owner agreed to"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-046
 name: "Hobsmith shall do what the project asks for at a time, after a merge or when something happens, beside its work items"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

@@ -2,7 +2,7 @@
 type: TestCase
 id: TC-SMT-054
 name: "Verify REQ-SMT-054"
-status: review
+status: active
 testLevel: L4
 verifies:
   - REQ-SMT-054

@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-053
 name: "An agent's session shall be led so that what it learned is not lost"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
