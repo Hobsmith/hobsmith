@@ -1,6 +1,6 @@
 [package]
 name = "hobsmith"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 description = "A factory of AI agents that builds software from a Syscribe model, and checks, reviews and records every result"
 license = "Apache-2.0"
