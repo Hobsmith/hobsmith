@@ -2077,8 +2077,15 @@ item=$(grep -o '^Work item PI-DM-[0-9]*' .hobsmith/brief.md | cut -c11-)
 if [ $item = PI-DM-010 ] && [ ! -f $FAKE/broke ]; then touch $FAKE/broke; printf -- '---\ntype: Requirement\nid: REQ-DM-001\n---\n' > "model/Requirements/again.md"
 else rm -f model/Requirements/again.md; req "$(first)" "do a thing for $item"; fi; git status > /dev/null || touch $FAKE/nogit
 finish"#);
-        p.script("reviewer", "git log -1 > /dev/null || touch $FAKE/nogit; ls model/Requirements >> $FAKE/seen; judge pass");
+        // The judge has the commit, its difference and the base in every way; in one tree it is told what else lies there.
+        p.script("reviewer", r#"git log -1 > /dev/null || touch $FAKE/nogit
+b=$(grep -o 'against the base [0-9a-f]*' .hobsmith/brief.md | cut -c18-); c=$(grep -o 'The result is the commit [0-9a-f]*' .hobsmith/brief.md | cut -c26-)
+[ "$(git diff $b $c)" = "$(cat .hobsmith/diff.patch)" ] && [ "$(git rev-parse HEAD)" = "$c" ] && [ -z "$(git status --porcelain)" ] || touch $FAKE/wrong
+grep -c 'in this one folder' .hobsmith/brief.md >> $FAKE/told; ls build >> $FAKE/lies 2> /dev/null; judge pass"#);
         let o = text(&p.run(&["drive"]));
+        assert!(!p.path("fake/wrong").exists(), "{place}: the judge sees exactly the result: {o}");
+        let read = |f: &str| std::fs::read_to_string(p.path(f)).unwrap_or_default();
+        assert_eq!((read("fake/told").contains('1'), read("fake/lies").is_empty()), (place == "tree", place != "tree"), "{place}");
         assert!(done(&p.root(), "PI-DM-010") && done(&p.root(), "PI-DM-011"), "{place}: {o}");
         assert!(o.contains("refused: check:model-valid"), "{place}: what fails here and not on the base is the result's: {o}");
         assert!(!o.contains("fails on the product's branch"), "{place}: {o}");

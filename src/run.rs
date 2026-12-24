@@ -372,10 +372,10 @@ pub fn preview(cfg: &Config, local: &Local, journal: &Journal, item: &str, step:
         };
         let subject = subject_of(&v, (&run.item, &run.name, &run.body), &run.root, &run.walk, commit.as_deref().unwrap_or("(none yet)"), given)?;
         let values = review_values(cfg, &review, &subject, &run.refs, diffstat, &evidence);
-        brief::render_with(&template, &values, Some(&v.facts))? + &v.added + if review.verdicts.is_empty() { FINDINGS_RULE } else { "" }
+        brief::render_with(&template, &values, Some(&v.facts))? + &v.added + crate::workspace::word_on_place(cfg, true) + if review.verdicts.is_empty() { FINDINGS_RULE } else { "" }
     } else {
         let (values, _) = run.author_values(&v, &role, &profile.attempt_time, &given)?;
-        brief::render_with(&template, &values, Some(&v.facts))?
+        brief::render_with(&template, &values, Some(&v.facts))? + crate::workspace::word_on_place(cfg, false)
     };
     Ok(Preview {
         item: item.into(), kind: kind_name, step: name, role, profile: profile_name, template: template_name, variant: v.chosen.label.clone(), fragments: v.fragments.clone(), facts: v.facts.clone(), skills, sections, skills_chars,
@@ -836,7 +836,7 @@ impl Run<'_> {
             let w = self.open_workspace()?;
             let (values, out_values) = self.author_values(v, &role, &profile.attempt_time, &given)?;
             given.write_to(&w.dir)?;
-            let text = brief::render_with(&template, &values, Some(&v.facts))?;
+            let text = brief::render_with(&template, &values, Some(&v.facts))? + crate::workspace::word_on_place(self.cfg, false);
             if let Some(m) = profile.too_long(&profile_name, &text) {
                 self.say(&m);
             }

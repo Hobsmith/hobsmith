@@ -81,6 +81,15 @@ pub fn place(cfg: &Config, name: &str) -> PathBuf {
     cfg.state_dir().join("work").join(if cfg.project.drive.workspace == Place::Tree { ONE_TREE } else { name })
 }
 
+/// What an agent has to know of the folder it works in: in one tree there is more than the commit.
+pub fn word_on_place(cfg: &Config, judges: bool) -> &'static str {
+    match (cfg.project.drive.workspace, judges) {
+        (Place::Tree, true) => "\n\n## This folder\n\nAll work of this project is done in this one folder. The files of git are exactly those of the commit you judge; what git ignores, such as the output of a build, may be from earlier work and is not part of the result. Where something works only because of such a file, that is a finding.\n",
+        (Place::Tree, false) => "\nAll work of this project is done in this one folder. What git ignores here, such as the output of a build, may be from earlier work: use it to build faster, and do not rely on it being there.\n",
+        _ => "",
+    }
+}
+
 /// The one folder where all work is done with `workspace = "tree"`.
 const ONE_TREE: &str = "tree";
 

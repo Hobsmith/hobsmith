@@ -1064,7 +1064,7 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
         }
         let values = review_values(cfg, review, s, refs, diffstat, &evidence);
         s.skills.write_to(&ws.dir)?;
-        let mut text = brief::render_with(&template, &values, s.facts.as_ref())? + &s.added;
+        let mut text = brief::render_with(&template, &values, s.facts.as_ref())? + &s.added + crate::workspace::word_on_place(cfg, true);
         if reviews {
             text.push_str(FINDINGS_RULE);
             std::fs::write(ws.dir.join(FINDINGS_FILE), &written)?;
