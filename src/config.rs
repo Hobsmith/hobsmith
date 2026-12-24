@@ -221,8 +221,6 @@ pub struct Component {
     #[serde(default)]
     pub implements: Option<String>,
     #[serde(default)]
-    pub repo: Option<String>,
-    #[serde(default)]
     pub containment: Option<Vec<String>>,
 }
 

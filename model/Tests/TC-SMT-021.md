@@ -1,33 +1,28 @@
 ---
 type: TestCase
 id: TC-SMT-021
-name: "Verify workspace creation and isolation"
-status: review
-testLevel: L1
+name: "Verify that the work is done in the place that the project chooses, and that it is cleared away"
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-021
+sourceFile: repo:tests/drive.rs
+testFunctions:
+  - function: "the_same_work_is_done_in_clones_in_worktrees_and_in_one_tree"
+    scenario: "The same work is done in clones, in worktrees and in one tree"
 ---
 
-## Test Procedure
-
-Uses temporary git repositories.
+The test is written in Rust and uses no model and no network: a script takes the place of the agents.
 
 ```gherkin
-Feature: Workspace
+Feature: Where the work is done
 
-  Scenario: A workspace is created at the recorded commits
-    Given a workspace definition with one writable and one read-only repository at given commits
-    When the workspace is created
-    Then each repository is checked out at exactly its commit
-    And the attempt record holds both commits
-
-  Scenario: The agent cannot change what it must not
-    Given a created workspace
-    When a process in the sandbox writes to the read-only repository and to Hobsmith's mirror
-    Then both writes fail
-
-  Scenario: Attempts do not share a workspace
-    Given two attempts of the same work item
-    When both workspaces are created
-    Then a file written in one is absent from the other
+  Scenario: The same work is done in clones, in worktrees and in one tree
+    Given a project that chooses one of the three
+    When two items are worked on, and the first try of one breaks the model
+    Then both are merged, and what broke went back to its author
+    And the judge saw exactly the commit, its difference and its base
+    And what was built stays in one tree, and only there
+    And the owner's checkout is as it was, and the owner's hooks did not run
+    And nothing is left of the finished items
 ```

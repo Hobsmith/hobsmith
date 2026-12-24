@@ -81,7 +81,6 @@ setup = ""                  # optional: a command run in the workspace before th
 paths = ["model/**"]        # the files that belong to it
 rigour = "standard"         # which checks apply (a [rigour.*] table)
 # implements = "Qualified::Name"   optional: an architecture element it implements
-# repo = "..."                     optional: a component that lives in another repository
 # containment = ["local"]          optional: only agents under these containment levels may work on a kind that may change it. It is
 #                                  about changing: any agent can read what is in its workspace
 

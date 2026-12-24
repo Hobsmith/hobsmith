@@ -2,7 +2,7 @@
 type: ADR
 id: ADR-SMT-053
 name: "The project chooses where the work is done: clones, worktrees or one tree; finished work is cleared away"
-status: proposed
+status: accepted
 ---
 
 ## Context
