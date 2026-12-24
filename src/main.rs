@@ -852,6 +852,7 @@ fn run(cli: &Cli) -> Result<i32> {
                 let usage: Vec<String> = out.usage.iter().map(|u| format!("{}={}", u.unit, u.value.map(|v| format!("{v}")).unwrap_or_else(|| "unknown".into()))).collect();
                 println!("usage     {}", usage.join(", "));
             }
+            hobsmith::workspace::sweep(&cfg);
             if let Some(event) = hobsmith::notify::event_of(&out.outcome) {
                 let detail = out.branch.clone().map(|b| format!("passed; review branch {b}")).unwrap_or(out.reason.clone());
                 hobsmith::notify::alarm(&local, &cfg.project.product.name, event, &out.item, &detail);

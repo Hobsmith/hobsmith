@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{CheckSort, Config, Kind};
+use crate::config::{CheckSort, Config, Kind, Place};
 
 /// Hobsmith's own folder inside a workspace: the brief and the result file. Never committed.
 pub const HOBSMITH_DIR: &str = ".hobsmith";
@@ -23,7 +23,12 @@ pub fn as_hobsmith(c: &mut Command) -> &mut Command {
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
     tame(dir)?;
-    let out = as_hobsmith(&mut Command::new("git")).arg("-C").arg(dir).args(args).output().context("running git")?;
+    let mut cmd = Command::new("git");
+    if std::fs::symlink_metadata(dir.join(".git")).is_ok_and(|m| m.is_file()) {
+        // In a worktree the hooks are those of the product's owner, for their own work.
+        cmd.args(["-c", "core.hooksPath=/dev/null"]);
+    }
+    let out = as_hobsmith(&mut cmd).arg("-C").arg(dir).args(args).output().context("running git")?;
     if !out.status.success() {
         bail!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
     }
@@ -71,13 +76,118 @@ pub struct Workspace {
     pub base: String,
 }
 
+/// The folder of the work called `name`, which is an item or something about one. In one tree it is the same for all.
+pub fn place(cfg: &Config, name: &str) -> PathBuf {
+    cfg.state_dir().join("work").join(if cfg.project.drive.workspace == Place::Tree { ONE_TREE } else { name })
+}
+
+/// The one folder where all work is done with `workspace = "tree"`.
+const ONE_TREE: &str = "tree";
+
+/// Take a workspace away, whatever sort it is.
+fn clear(dir: &Path) -> Result<()> {
+    // A worktree is known to the repository it belongs to.
+    if std::fs::symlink_metadata(dir.join(".git")).is_ok_and(|m| m.is_file()) {
+        let _ = Command::new("git").arg("-C").arg(dir).args(["worktree", "remove", "--force", "--force"]).arg(dir).output();
+    }
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).with_context(|| format!("clearing {}", dir.display()))?;
+    }
+    let _ = std::fs::remove_file(settings_of(dir));
+    Ok(())
+}
+
+fn shared_git(dir: &Path) -> Option<PathBuf> {
+    std::fs::symlink_metadata(dir.join(".git")).is_ok_and(|m| m.is_file()).then(|| git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).ok()).flatten().map(PathBuf::from)
+}
+
+/// Remove the workspaces of items that are finished (REQ-SMT-021): an item that is worked on or that goes on from a result has a saved walk.
+/// Gives how many went.
+pub fn sweep(cfg: &Config) -> usize {
+    let mut gone = 0;
+    for e in std::fs::read_dir(cfg.state_dir().join("work")).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // `PI-XX-012`, and what belongs to it, such as `PI-XX-012-review`.
+        let mut parts = name.split('-');
+        let id: Vec<&str> = parts.by_ref().take_while(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())).collect();
+        let Some(n) = id.iter().position(|p| p.chars().all(|c| c.is_ascii_digit())).filter(|n| *n > 0) else { continue };
+        let id = id[..=n].join("-");
+        if crate::lock::running(&id) || cfg.state_dir().join("walks").join(format!("{id}.json")).exists() || !e.path().is_dir() {
+            continue;
+        }
+        gone += usize::from(clear(&e.path()).is_ok());
+    }
+    gone
+}
+
 impl Workspace {
+    /// The place for the work called `name`, at `base` of `repo`, in the way that the project has chosen (ADR-SMT-053).
+    pub fn open(cfg: &Config, repo: &Path, base: &str, name: &str) -> Result<Workspace> {
+        let dir = place(cfg, name);
+        match cfg.project.drive.workspace {
+            Place::Clone => Workspace::create(repo, base, &dir),
+            Place::Worktree => Workspace::worktree(&cfg.root, repo, base, &dir),
+            Place::Tree => Workspace::again(&cfg.root, repo, base, &dir).or_else(|_| Workspace::create(&cfg.root, "HEAD", &dir).and_then(|_| Workspace::again(&cfg.root, repo, base, &dir))),
+        }
+    }
+
+    fn worktree(root: &Path, repo: &Path, base: &str, dir: &Path) -> Result<Workspace> {
+        let base = git(repo, &["rev-parse", &format!("{base}^{{commit}}")])?;
+        clear(dir)?;
+        if let Some(d) = dir.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        git(root, &["worktree", "prune"])?;
+        // Not the hooks of the product's owner: they are for their own work.
+        git(root, &["-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--force", "--detach", &dir.display().to_string(), &base])?;
+        let common = PathBuf::from(git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?);
+        let exclude = common.join("info/exclude");
+        let line = format!("/{HOBSMITH_DIR}/");
+        let was = std::fs::read_to_string(&exclude).unwrap_or_default();
+        if !was.lines().any(|l| l == line) {
+            std::fs::create_dir_all(common.join("info"))?;
+            std::fs::write(&exclude, format!("{}\n{line}\n", was.trim_end()))?;
+        }
+        std::fs::create_dir_all(dir.join(HOBSMITH_DIR))?;
+        Ok(Workspace { dir: dir.to_path_buf(), base })
+    }
+
+    /// Bring the one tree to `base`. What git ignores stays there: that is what the one tree is for.
+    fn again(root: &Path, repo: &Path, base: &str, dir: &Path) -> Result<Workspace> {
+        if !dir.join(".git").is_dir() {
+            bail!("the one tree is not there yet");
+        }
+        // Left there by a git that was stopped.
+        let _ = std::fs::remove_file(dir.join(".git/index.lock"));
+        let base = git(repo, &["rev-parse", &format!("{base}^{{commit}}")])?;
+        if repo != dir {
+            git(dir, &["fetch", "--quiet", "--prune", &root.display().to_string(), "+refs/*:refs/from/*"])?;
+        }
+        git(dir, &["checkout", "--quiet", "--force", "--detach", &base])?;
+        git(dir, &["clean", "-ffdq"])?;
+        let own = dir.join(HOBSMITH_DIR);
+        if own.exists() {
+            std::fs::remove_dir_all(&own)?;
+        }
+        std::fs::create_dir_all(&own)?;
+        Ok(Workspace { dir: dir.to_path_buf(), base })
+    }
+
+    /// The work here is over: the folder goes, but for the one tree.
+    pub fn remove(&self) {
+        if self.dir.file_name().is_none_or(|n| n != ONE_TREE) {
+            let _ = clear(&self.dir);
+        }
+    }
+
+    /// The `.git` that a worktree shares with the product, which its agent may read and not change.
+    pub fn shared_git(&self) -> Option<PathBuf> {
+        shared_git(&self.dir)
+    }
+
     /// Clone `repo` into `dir` and check out `base` (a commit or branch of `repo`).
     pub fn create(repo: &Path, base: &str, dir: &Path) -> Result<Workspace> {
-        if dir.exists() {
-            std::fs::remove_dir_all(dir).with_context(|| format!("clearing {}", dir.display()))?;
-        }
-        let _ = std::fs::remove_file(settings_of(dir));
+        clear(dir)?;
         let base = git(repo, &["rev-parse", &format!("{base}^{{commit}}")])?;
         let out = Command::new("git").args(["clone", "--quiet", "--no-hardlinks"]).arg(repo).arg(dir).output()?;
         if !out.status.success() {
@@ -203,7 +313,7 @@ fn shell_in(env: Option<&crate::config::Environment>, run: &str, dir: &Path) -> 
     // A place for passing files, which goes with the workspace and is in no result.
     let temp = dir.join(HOBSMITH_DIR).join("tmp");
     std::fs::create_dir_all(&temp)?;
-    let mut read: Vec<PathBuf> = e.read.iter().map(whole).collect();
+    let mut read: Vec<PathBuf> = e.read.iter().map(whole).chain(shared_git(dir)).collect();
     // Where programs are looked up: a tool of the user's stands there, or a link to it.
     for d in std::env::var_os("PATH").iter().flat_map(std::env::split_paths).filter(|d| d.is_absolute() && *d != home) {
         read.push(d);
@@ -284,9 +394,16 @@ pub fn run_named_checks(cfg: &Config, names: &[String], ws: &Workspace, changed:
         let verdict = if ok {
             "pass"
         } else {
-            let base = Workspace::create(&ws.dir, &ws.base, &scratch.join(format!("base-{name}")))?;
+            // In one tree the base stands there for a moment, in place of the result.
+            let one = cfg.project.drive.workspace == Place::Tree && ws.dir == place(cfg, "");
+            let result = git(&ws.dir, &["rev-parse", "HEAD"])?;
+            let base = if one { Workspace::open(cfg, &ws.dir, &ws.base, "")? } else { Workspace::create(&ws.dir, &ws.base, &scratch.join(format!("base-{name}")))? };
             let (base_ok, _) = run_command(cfg, &base.dir, run)?;
-            let _ = std::fs::remove_dir_all(&base.dir);
+            if one {
+                Workspace::open(cfg, &ws.dir, &result, "")?;
+            } else {
+                base.remove();
+            }
             if base_ok { "fail" } else { "failing_at_base" }
         };
         if verdict != "pass" && output.contains("ermission denied") && check.environment.as_ref().and_then(|e| cfg.components.environment.get(e)).is_some_and(|e| e.confined) {

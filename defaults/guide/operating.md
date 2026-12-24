@@ -167,7 +167,7 @@ delegated in `[owner]`.
   `attempt_start`, `attempt_end`, `agent`, `check`, `review`, `waiting`, `alarm`, `outage`, `outage_end`.
 - `walks/<item>.json`: where an unfinished item is, for its next run; `inbox/`: decisions waiting to be applied;
   `control.json`: a pause or a stop.
-- `work/<item>/`: the item's workspace (a clone); `logs/`: each agent's own log; `heartbeat.json`.
+- `work/<item>/`: the item's workspace, removed when it is finished; `logs/`: each agent's own log; `heartbeat.json`.
 
 ## Outages
 

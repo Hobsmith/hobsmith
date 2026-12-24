@@ -69,7 +69,7 @@ pub(crate) fn run_request(cfg: &Config, profile: &Profile, ws: &Workspace, brief
         result_path: ws.dir.join(RESULT_FILE),
         log_path: log,
         model_dir: cfg.project.product.model.clone(),
-        read_only_dirs,
+        read_only_dirs: read_only_dirs.into_iter().chain(ws.shared_git()).collect(),
         endpoint: endpoint_of(cfg, profile),
         sandbox: cfg.profiles.containment.get(&profile.containment).map(|c| c.sandbox.clone()).unwrap_or_default(),
         program: cfg.profiles.ecosystem.get(&profile.ecosystem).and_then(|e| e.program_path()),
@@ -375,7 +375,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                     let template_path = scout.map(|s| s.template.clone()).or_else(|| node.template.clone()).or_else(|| kind.template.clone()).context("the planning node names no template")?;
                     let template = cfg.text_of(&template_path)?;
                     attempts += 1;
-                    let ws = Workspace::create(&root, &base, &cfg.state_dir().join("work").join(goal))?;
+                    let ws = Workspace::open(cfg, &root, &base, goal)?;
                     let mut values: BTreeMap<&str, String> = BTreeMap::new();
                     values.insert("item_id", goal.into());
                     values.insert("item_name", w.name.clone());
@@ -472,7 +472,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                             evidence: problems.join("\n"),
                         },
                     )?;
-                    let _ = std::fs::remove_dir_all(&ws.dir);
+                    ws.remove();
                     if blocked {
                         proposal = None;
                         ("blocked".into(), format!("the planning step is blocked: {}", problems.join("; ")))
@@ -1040,14 +1040,13 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
     let (adapter, program) = adapter_for(cfg, &review.profile)?;
     ready(cfg, &review.profile, adapter.as_ref(), progress)?;
     let template = cfg.text_of(&review.template)?;
-    let work = cfg.state_dir().join("work");
     let mut evidence = Vec::new();
     for name in &review.checks {
         let run = cfg.components.check.get(name).and_then(|c| c.run.clone()).unwrap_or_else(|| "false".into());
-        let scratch = Workspace::create(s.repo, s.commit, &work.join(format!("{}-review-{name}", s.item)))?;
+        let scratch = Workspace::open(cfg, s.repo, s.commit, &format!("{}-review-{name}", s.item))?;
         progress(&format!("{}: review check `{name}`", s.item));
         let (ok, output) = crate::workspace::run_command(cfg, &scratch.dir, &run)?;
-        let _ = std::fs::remove_dir_all(&scratch.dir);
+        scratch.remove();
         evidence.push(format!("### `{name}` ({}): {}\n```\n{output}\n```", if ok { "passed" } else { "failed" }, run));
     }
     let evidence = if evidence.is_empty() { "none declared".to_string() } else { evidence.join("\n\n") };
@@ -1057,7 +1056,7 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
     let mut written = String::new();
     loop {
         tries += 1;
-        let ws = Workspace::create(s.repo, s.commit, &work.join(format!("{}-review", s.item)))?;
+        let ws = Workspace::open(cfg, s.repo, s.commit, &format!("{}-review", s.item))?;
         let diffstat = git(&ws.dir, &["diff", "--stat", s.base, s.commit])?;
         std::fs::write(ws.dir.join(HOBSMITH_DIR).join("diff.patch"), git(&ws.dir, &["diff", s.base, s.commit])?)?;
         for (name, content) in &s.files {
@@ -1106,7 +1105,7 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
         let status = read.as_ref().map(|r| r.verdict.clone());
         journal.end_attempt(attempt.id, out.exit.as_str(), status.as_deref(), None, version_of(&program).as_deref(), Some(&log.display().to_string()))?;
         let outputs = read_outputs(&ws.dir);
-        let _ = std::fs::remove_dir_all(&ws.dir);
+        ws.remove();
         let problem = if !changed.is_empty() {
             Some(format!("the review changed files ({}), which a review may not", changed.join(", ")))
         } else if read.is_none() {
@@ -1293,7 +1292,7 @@ pub fn ask_role(cfg: &Config, _local: &Local, journal: &Journal, item: &str, ite
     ready(cfg, &r.profile, adapter.as_ref(), progress)?;
     let template = cfg.text_of(&r.template)?;
     let base = git(&cfg.root, &["rev-parse", "HEAD"])?;
-    let ws = Workspace::create(&cfg.root, &base, &cfg.state_dir().join("work").join(format!("{item}-ask-{role}")))?;
+    let ws = Workspace::open(cfg, &cfg.root, &base, &format!("{item}-ask-{role}"))?;
     let mut values: BTreeMap<&str, String> = BTreeMap::new();
     values.insert("role", role.into());
     values.insert("item_id", item.into());
@@ -1322,7 +1321,7 @@ pub fn ask_role(cfg: &Config, _local: &Local, journal: &Journal, item: &str, ite
         journal.record_usage(attempt.id, &out.usage)?;
     let status = out.result.as_ref().and_then(|r| r.get("status")).and_then(Value::as_str).map(str::to_string);
     journal.end_attempt(attempt.id, out.exit.as_str(), status.as_deref(), None, version_of(&program).as_deref(), Some(&log.display().to_string()))?;
-    let _ = std::fs::remove_dir_all(&ws.dir);
+    ws.remove();
     let answer = out.result.as_ref().and_then(|r| r.get("answer")).and_then(Value::as_str).map(str::to_string);
     let needs_owner = out.result.as_ref().and_then(|r| r.get("needs_owner")).and_then(Value::as_bool).unwrap_or(false);
     Ok(match answer {
@@ -1734,7 +1733,7 @@ fn begin(cfg: &Config, local: &Local, stay: bool, progress: &(dyn Fn(&str) + Syn
         Some(crate::control::Mode::Pause) => progress("Hobsmith is paused; `hobsmith resume` lets it start items"),
         None => {}
     }
-    let parallel = cfg.project.drive.parallel.min(local.machine.parallel).max(1);
+    let parallel = cfg.project.drive.at_once().min(local.machine.parallel).max(1);
     drive_event(cfg, "drive_start", json!({"command": "drive", "pid": std::process::id(), "parallel": parallel, "stay": stay}));
     Ok(())
 }
@@ -1841,7 +1840,7 @@ fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&st
         /// The task that holds this, when it is not the item itself.
         beside: Option<String>,
     }
-    let limit = cfg.project.drive.parallel.min(local.machine.parallel).max(1) as usize;
+    let limit = cfg.project.drive.at_once().min(local.machine.parallel).max(1) as usize;
     let journal = Journal::open(&cfg.journal_path())?;
     let mut report = DriveReport::default();
     let mut running: Vec<Running> = Vec::new();
@@ -1855,6 +1854,10 @@ fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&st
                     Ok(()) => progress(&format!("{item}: its held merge went through on a new pass (hobsmith/{item})")),
                     Err(e) => progress(&format!("{item}: its held merge is still refused; it stays held ({e})")),
                 }
+            }
+            let gone = crate::workspace::sweep(cfg);
+            if gone > 0 {
+                progress(&format!("removed {gone} workspace(s) of finished items"));
             }
             let mut actions = {
                 let _checkout = checkout(&mut client)?;

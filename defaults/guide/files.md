@@ -41,6 +41,18 @@ outage_wait = "12h"         # how long to wait for a dead model server or a rate
 reserved = []               # "plan.approve" and/or "adr.accept"
 ```
 
+- `[drive] workspace`: where the work is done. Hobsmith never works in your checkout.
+
+  | | `"clone"`, the default | `"worktree"` | `"tree"` |
+  |---|---|---|---|
+  | Where | a clone for each item and each judge | a git worktree for each | one folder for all, one after the other |
+  | Items at once | as many as `parallel` allows | the same | one, whatever `parallel` says |
+  | What the last item built | gone | gone | stays, so the next build is short |
+  | An agent without a sandbox can reach | its clone | your repository's `.git` too | the folder |
+  | The checks once more on a clean copy | yes | yes | no |
+
+  Take `tree` when building from the beginning takes long; a check may then pass for a file left from an earlier build. Take `worktree` when the repository is so large that a clone
+  takes long. Else leave it. The workspace of a finished item is removed; one that is stuck keeps its own. Planted faults, trials and the scripts of tasks have a clone of their own in every way.
 - `[review] other_model = true`: no step may judge with a model that an author of the same kind uses, in a variant neither. Hobsmith then runs
   nothing until that holds; without it, `hobsmith check` only warns. Models are compared by their names in `profiles.toml`: two names of one model look
   different to it, and so do two versions of one family.

@@ -265,8 +265,7 @@ pub fn merge_checked(cfg: &Config, client: &mut ModelClient, item: &str, branch:
             head
         };
         say(&format!("{item}: other work was merged since its checks; checking the two together"));
-        let dir = cfg.state_dir().join("work").join(format!("{item}-merged"));
-        let w = Workspace::create(root, &head, &dir)?;
+        let w = Workspace::open(cfg, root, &head, &format!("{item}-merged"))?;
         let commit = git(root, &["rev-parse", branch])?;
         if let Err(e) = merge_in(&w.dir, &cfg.project.product.model, branch, &commit) {
             let files = conflicts(&w.dir)?;
@@ -282,11 +281,11 @@ pub fn merge_checked(cfg: &Config, client: &mut ModelClient, item: &str, branch:
         let runs = run_named_checks(cfg, names, &w, &changed, &cfg.state_dir().join("work").join(format!("{item}-merged-checks")))?;
         let failed: Vec<CheckRun> = runs.into_iter().filter(|c| c.verdict == "fail").collect();
         if !failed.is_empty() {
-            let _ = std::fs::remove_dir_all(&dir);
+            w.remove();
             return Err(MergeBreaks(failed).into());
         }
         git(&w.dir, &["push", "--quiet", "--force", &root.display().to_string(), &format!("{merge}:{kept}")])?;
-        let _ = std::fs::remove_dir_all(&dir);
+        w.remove();
         checked = Some((head, merge));
     }
     let _ = git(root, &["update-ref", "-d", &kept]);

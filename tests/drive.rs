@@ -2047,6 +2047,60 @@ else finish; fi"#);
 }
 
 #[test]
+fn the_same_work_is_done_in_clones_in_worktrees_and_in_one_tree() {
+    if !have_syscribe() {
+        return;
+    }
+    for place in ["clone", "worktree", "tree"] {
+        let p = Product::new(&["PI-DM-010", "PI-DM-011"]);
+        let edit = |f: &str, a: &str, b: &str| {
+            let f = p.root().join(f);
+            let t = std::fs::read_to_string(&f).unwrap();
+            assert!(t.contains(a), "{a} in {t}");
+            std::fs::write(&f, t.replacen(a, b, 1)).unwrap();
+        };
+        edit("hobsmith/project.toml", "[drive]\n", &format!("[drive]\nworkspace = \"{place}\"\n"));
+        edit("hobsmith/project.toml", "parallel = 1", "parallel = 2");
+        std::fs::create_dir_all(p.path("config/hobsmith")).unwrap();
+        std::fs::write(p.path("config/hobsmith/local.toml"), "[machine]\nparallel = 2\n").unwrap();
+        // The owner's own hook is not for Hobsmith's work, and what is built is ignored by git.
+        std::fs::write(p.root().join(".gitignore"), "build/\n").unwrap();
+        let hook = p.root().join(".git/hooks/post-checkout");
+        std::fs::write(&hook, format!("#!/bin/sh\ntouch {}\n", p.path("fake/hooked").display())).unwrap();
+        assert!(Command::new("chmod").arg("+x").arg(&hook).status().unwrap().success());
+        p.git(&["add", "."]);
+        p.git(&["commit", "-qm", place]);
+        // The first try of the first item breaks the model; the second is right. Each says whether it finds what was built before.
+        p.script("author", r#"
+ls build 2> /dev/null | sed 's/^/found /' >> $FAKE/found; mkdir -p build; touch build/$item
+item=$(grep -o '^Work item PI-DM-[0-9]*' .hobsmith/brief.md | cut -c11-)
+if [ $item = PI-DM-010 ] && [ ! -f $FAKE/broke ]; then touch $FAKE/broke; printf -- '---\ntype: Requirement\nid: REQ-DM-001\n---\n' > "model/Requirements/again.md"
+else rm -f model/Requirements/again.md; req "$(first)" "do a thing for $item"; fi; git status > /dev/null || touch $FAKE/nogit
+finish"#);
+        p.script("reviewer", "git log -1 > /dev/null || touch $FAKE/nogit; ls model/Requirements >> $FAKE/seen; judge pass");
+        let o = text(&p.run(&["drive"]));
+        assert!(done(&p.root(), "PI-DM-010") && done(&p.root(), "PI-DM-011"), "{place}: {o}");
+        assert!(o.contains("refused: check:model-valid"), "{place}: what fails here and not on the base is the result's: {o}");
+        assert!(!o.contains("fails on the product's branch"), "{place}: {o}");
+        assert_eq!(p.requirements().matches("do a thing for PI-DM-01").count() % 2, 0, "{place}");
+        assert!(p.requirements().contains("for PI-DM-010") && p.requirements().contains("for PI-DM-011"), "{place}: {}", p.requirements());
+        assert!(!p.path("fake/nogit").exists(), "{place}: git works where the agents are");
+        assert!(!p.path("fake/hooked").exists(), "{place}: the owner's hook did not run");
+        assert_eq!(p.git(&["status", "--porcelain"]), "", "{place}: the owner's checkout is as it was");
+        let found = std::fs::read_to_string(p.path("fake/found")).unwrap();
+        assert_eq!(found.contains("found"), place == "tree", "{place}: what was built stays in one tree, and only there: {found}");
+        assert_eq!(o.contains("on a clean copy of its result"), place != "tree", "{place}: {o}");
+        // Nothing is left of finished work.
+        p.run(&["drive"]);
+        let left: Vec<String> = std::fs::read_dir(p.path("state/hobsmith/demo/work")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| !n.ends_with("-checks")).collect();
+        let mut want: Vec<&str> = if place == "tree" { vec!["tree", "tree.gitconfig"] } else { vec![] };
+        want.retain(|w| !left.iter().any(|l| l == w));
+        assert!(want.is_empty() && left.iter().all(|l| l.starts_with("tree")), "{place}: {left:?}");
+        assert_eq!(p.git(&["worktree", "list"]).lines().count(), 1, "{place}: git knows of none");
+    }
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

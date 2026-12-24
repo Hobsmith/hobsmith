@@ -464,7 +464,7 @@ impl Run<'_> {
     }
 
     fn work_dir(&self) -> PathBuf {
-        self.cfg.state_dir().join("work").join(&self.item)
+        crate::workspace::place(self.cfg, &self.item)
     }
 
     fn save(&mut self) {
@@ -489,7 +489,7 @@ impl Run<'_> {
 
     /// The workspace at the current result (or the base), with its changes counted from the base.
     fn open_workspace(&self) -> Result<Workspace> {
-        let mut w = Workspace::create(&self.root, self.walk.current.as_deref().unwrap_or(&self.walk.base), &self.work_dir())?;
+        let mut w = Workspace::open(self.cfg, &self.root, self.walk.current.as_deref().unwrap_or(&self.walk.base), &self.item)?;
         w.base = self.walk.base.clone();
         Ok(w)
     }
@@ -531,7 +531,7 @@ impl Run<'_> {
         if self.walk.base == head {
             return Ok(());
         }
-        let w = Workspace::create(&self.root, &head, &self.work_dir())?;
+        let w = Workspace::open(self.cfg, &self.root, &head, &self.item)?;
         // The result is at a hidden ref, which a clone does not bring.
         git(&w.dir, &["fetch", "--quiet", &self.root.display().to_string(), &result_ref(&self.item)])?;
         if git(&w.dir, &["merge", "--no-commit", "--no-ff", "--quiet", &current]).is_err() && !crate::merge::settle_claims(&w.dir, &self.cfg.project.product.model)? {
@@ -1448,15 +1448,18 @@ impl Run<'_> {
     /// Run the checks of the gate once more, on a clean copy of the commit of record (REQ-SMT-014): what git ignores, such as the
     /// output of an old build, stays in the author's folder and may be all that a check passes for. Gives those that fail.
     fn checked_clean(&mut self, w: &Workspace, commit: &str) -> Result<Option<Vec<CheckRun>>> {
+        // Where all work is done in one tree there is no copy: what was built stays there on purpose.
+        if self.cfg.project.drive.workspace == crate::config::Place::Tree {
+            return Ok(None);
+        }
         let names = self.checks();
         self.say("runs its checks once more, on a clean copy of its result");
         let work = self.cfg.state_dir().join("work");
-        let dir = work.join(format!("{}-clean", self.item));
-        let mut clean = Workspace::create(&w.dir, commit, &dir)?;
+        let mut clean = Workspace::open(self.cfg, &w.dir, commit, &format!("{}-clean", self.item))?;
         clean.base = self.walk.base.clone();
         let changed = clean.changed_paths()?;
         let runs = crate::workspace::run_named_checks(self.cfg, &names, &clean, &changed, &work.join(format!("{}-clean-checks", self.item)))?;
-        let _ = std::fs::remove_dir_all(&dir);
+        clean.remove();
         self.tell_broken(&runs);
         for c in &runs {
             self.journal.record_verdict(None, &Verdict { item: self.item.clone(), check: c.check.clone(), sort: "command".into(), verdict: c.verdict.clone(), judged: commit.to_string(), evidence: c.output.clone() })?;
@@ -1542,7 +1545,7 @@ impl Run<'_> {
     /// taken back, and its commit kept at a hidden ref.
     fn onto_moved_branch(&mut self, branch: &str, commit: &str, why: &str, told: &str) -> Result<Step> {
         let head = git(&self.root, &["rev-parse", "HEAD"])?;
-        let w = Workspace::create(&self.root, &head, &self.work_dir())?;
+        let w = Workspace::open(self.cfg, &self.root, &head, &self.item)?;
         // It stops at the conflicts, as expected.
         let _ = git(&w.dir, &["merge", "--no-commit", "--no-ff", "--quiet", commit]);
         // What is Hobsmith's own to settle is not left to the author, who may not even change it.

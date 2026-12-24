@@ -85,6 +85,9 @@ impl Default for OwnerSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DriveSettings {
+    /// Where the work on an item is done (ADR-SMT-053).
+    #[serde(default)]
+    pub workspace: Place,
     /// How many items may run at once, if the machine and the profiles allow it.
     #[serde(default = "one")]
     pub parallel: u32,
@@ -97,9 +100,29 @@ pub struct DriveSettings {
     pub outage_wait: String,
 }
 
+/// Where the work on an item is done.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    /// A clone for each item and each judge.
+    #[default]
+    Clone,
+    /// A worktree of the product's repository for each; they share its `.git`.
+    Worktree,
+    /// One tree for all, one after the other, where what was built stays.
+    Tree,
+}
+
+impl DriveSettings {
+    /// How many items may run at once: in one tree only one can.
+    pub fn at_once(&self) -> u32 {
+        if self.workspace == Place::Tree { 1 } else { self.parallel }
+    }
+}
+
 impl Default for DriveSettings {
     fn default() -> Self {
-        DriveSettings { parallel: 1, shared: Vec::new(), outage_wait: default_outage_wait() }
+        DriveSettings { workspace: Place::default(), parallel: 1, shared: Vec::new(), outage_wait: default_outage_wait() }
     }
 }
 
