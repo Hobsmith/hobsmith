@@ -82,8 +82,32 @@ fn conflicts(dir: &Path) -> Result<Vec<String>> {
     Ok(git(dir, &["diff", "--name-only", "--diff-filter=U"])?.lines().map(str::to_string).collect())
 }
 
-/// Settle the conflicts of a merge in `dir` that come only of Hobsmith's own claim of an item: its line stands beside what else
-/// was added to the item, such as a question, and is new after each restart. False when a conflict is left.
+/// The front matter's `questions:` of an item, each with its lines, its number first, and the text without them.
+fn questions_apart(text: &str) -> (Vec<Vec<String>>, String) {
+    let (mut found, mut rest) = (Vec::<Vec<String>>::new(), Vec::new());
+    let (mut ends, mut within) = (0, false);
+    for l in text.lines() {
+        ends += usize::from(l == "---");
+        if ends == 1 && l == "questions:" {
+            within = true;
+            continue;
+        }
+        // The list ends with the next key, or with the front matter.
+        within = within && l != "---" && (l.starts_with([' ', '-']) || l.is_empty());
+        if !within {
+            rest.push(l);
+        } else if let Some(id) = l.trim_start().strip_prefix("- id: ") {
+            found.push(vec![id.trim().to_string()]);
+        } else if let Some(q) = found.last_mut() {
+            q.push(format!("    {}", l.strip_prefix("    ").unwrap_or(l.trim_start())));
+        }
+    }
+    (found, rest.join("\n") + "\n")
+}
+
+/// Settle the conflicts of a merge in `dir` that come only of the books that Hobsmith keeps on an item: its claim, which stands beside
+/// what else was added and is new after each restart, and questions, which the product's branch and a result number alike. A
+/// question that only the result has gets the next number. False when a conflict is left.
 pub fn settle_claims(dir: &Path, model: &str) -> Result<bool> {
     let claim = |l: &str| l.starts_with("claimedAt:") || l.starts_with("claimedBy:");
     for f in conflicts(dir)? {
@@ -91,7 +115,27 @@ pub fn settle_claims(dir: &Path, model: &str) -> Result<bool> {
             return Ok(false);
         }
         let Ok(sides) = [2, 1, 3].map(|n| git(dir, &["show", &format!(":{n}:{f}")])).into_iter().collect::<Result<Vec<_>>>() else { return Ok(false) };
-        // On all three sides the claim is that of the product's branch; then git sees the rest.
+        let said = |q: &Vec<String>| q.iter().find(|l| l.starts_with("    text:")).cloned();
+        let apart: Vec<(Vec<Vec<String>>, String)> = sides.iter().map(|s| questions_apart(s)).collect();
+        let mut asked = apart[0].0.clone();
+        for q in &apart[2].0 {
+            if !apart[0].0.iter().chain(&apart[1].0).any(|o| said(o) == said(q)) {
+                let last = asked.iter().filter_map(|a| a[0].strip_prefix('Q')?.parse::<u32>().ok()).max().unwrap_or(0);
+                let mut q = q.clone();
+                q[0] = format!("Q{}", last + 1);
+                asked.push(q);
+            }
+        }
+        let mut list: Vec<String> = Vec::new();
+        for q in &asked {
+            list.push(format!("  - id: {}", q[0]));
+            list.extend(q[1..].iter().cloned());
+        }
+        if !list.is_empty() {
+            list.insert(0, "questions:".into());
+        }
+        let sides: Vec<String> = apart.into_iter().map(|(_, rest)| rest).collect();
+        // On all three sides claim and questions are the same; then git sees the rest.
         let ours: Vec<&str> = sides[0].lines().filter(|l| claim(l)).collect();
         let temp = dir.join(".git/hobsmith-sides");
         std::fs::create_dir_all(&temp)?;
@@ -104,6 +148,7 @@ pub fn settle_claims(dir: &Path, model: &str) -> Result<bool> {
                 out.push(l);
                 if ends == 1 && l == "---" {
                     out.extend(&ours);
+                    out.extend(list.iter().map(String::as_str));
                 }
             }
             std::fs::write(temp.join(n.to_string()), out.join("\n") + "\n")?;

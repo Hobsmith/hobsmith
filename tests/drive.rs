@@ -1691,12 +1691,18 @@ else cp README.md "$FAKE/readme"; echo "The demo shall do more." >> "$(ls model/
     assert!(p.run(&["stop"]).status.success());
     d.0.wait().unwrap();
     std::fs::write(p.root().join("README.md"), "What was decided since.\n").unwrap();
-    std::fs::write(p.root().join("model/Plan/PI-DM-010.md"), p.item("PI-DM-010") + "\nThe owner says: see README.md.\n").unwrap();
+    // The owner writes to the item, and it has got a question on the branch too, with the same number.
+    let asks = "questions:\n  - id: Q1\n    text: 'Asked by: someone else'\n    status: answered\n    answer: Yes\n---\n\nWrite a requirement.";
+    let item = p.item("PI-DM-010");
+    assert!(item.contains("---\n\nWrite a requirement."), "{item}");
+    std::fs::write(p.root().join("model/Plan/PI-DM-010.md"), item.replacen("---\n\nWrite a requirement.", asks, 1) + "\nThe owner says: see README.md.\n").unwrap();
     p.git(&["add", "."]);
     p.git(&["commit", "-qm", "news"]);
     let o = text(&p.run(&["drive"]));
     assert!(o.contains("goes on from the result") && !o.contains("conflicts with what was merged") && p.path("fake/readme").exists(), "{o}");
     assert!(done(&p.root(), "PI-DM-010") && p.item("PI-DM-010").contains("Is this enough?"), "{o}\n{}", p.item("PI-DM-010"));
+    let item = p.item("PI-DM-010");
+    assert!(item.contains("- id: Q1\n    text: 'Asked by: someone else'") && item.contains("- id: Q2\n    text: Is this enough?") && item.matches("Is this enough?").count() == 1, "{item}");
 }
 
 #[test]
