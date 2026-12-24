@@ -88,6 +88,15 @@ impl BatchOutcome {
     }
 }
 
+/// What Hobsmith writes into the model may be the end of a command's output, and the model may be public: the home folder of this
+/// machine is written `~`.
+pub fn without_home(text: &str, home: Option<&str>) -> String {
+    match home.map(|h| h.trim_end_matches('/')).filter(|h| h.len() > 1) {
+        Some(h) => text.replace(&format!("{h}/"), "~/"),
+        None => text.to_string(),
+    }
+}
+
 impl ModelClient {
     /// Start a server again in place of one that stopped. A run holds its client for hours, and
     /// the server under it may have been killed meanwhile (PI-EX-475).
@@ -228,6 +237,7 @@ impl ModelClient {
 
     /// Add a question for a person to a work item.
     pub fn ask(&mut self, item: &str, text: &str) -> Result<Value> {
+        let text = without_home(text, std::env::var("HOME").ok().as_deref());
         self.call("question", json!({"item": item, "op": "add", "text": text, "dry_run": false, "by": ACTOR}))
     }
 
@@ -297,6 +307,13 @@ pub fn work_item_from(v: &Value) -> WorkItem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_question_does_not_name_the_home_folder() {
+        assert_eq!(without_home("File \"/home/ann/.local/x.py\", /home/anna/y", Some("/home/ann")), "File \"~/.local/x.py\", /home/anna/y");
+        assert_eq!(without_home("/a", Some("/")), "/a");
+        assert_eq!(without_home("/a", None), "/a");
+    }
 
     #[test]
     fn reads_kind_from_stereotype() {

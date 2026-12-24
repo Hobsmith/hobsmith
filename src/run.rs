@@ -1365,7 +1365,7 @@ impl Run<'_> {
             (None, "pass") => "every gate check passed, and the review passed".into(),
             _ => still,
         };
-        let message = format!("{head}\n\n{earlier}{section}\n\n{trailers}Hobsmith-Review: {label}\n");
+        let message = crate::model::without_home(&format!("{head}\n\n{earlier}{section}\n\n{trailers}Hobsmith-Review: {label}\n"), std::env::var("HOME").ok().as_deref());
         if r.verdict == "owner" {
             self.owner_questions.push(format!("{} {} asks the owner: {} Findings: {}", REVIEWER_ASKS, self.item, r.summary, r.findings_text().replace('\n', " ")));
         }
