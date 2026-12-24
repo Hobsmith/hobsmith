@@ -1,26 +1,28 @@
 ---
 type: Requirement
 id: REQ-SMT-030
-name: "Hobsmith shall learn an agent's outcome from a result file and supervise the run from outside"
-status: review
+name: "Hobsmith shall take an agent's result file as a claim, and supervise the agent from outside"
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
   - REQ-SMT-001
 breakdownAdr: ADR-SMT-013
+amendments:
+  - date: 2026-12-24
+    by: claude
+    reason: "Criteria answered with evidence; an incomplete result goes back; what was written before a break is kept; roles answer questions; approved by the owner on 24 December 2026"
+    kind: scope-change
+    ref: ADR-SMT-038
 verificationMethod: test
 ---
-
-Hobsmith shall read an agent's outcome from a result file at a path named in the brief, stating
-finished or blocked with a reason, and optionally questions for a person and notes for the next
-attempt.
-
-1. {#claim-only} Hobsmith shall judge the workspace whatever the result file says, and shall treat a missing or malformed result file as finished without notes when the agent exited normally.
-2. {#abnormal} When the result file is missing or malformed and the agent exited abnormally or was stopped by Hobsmith, Hobsmith shall record the attempt as an agent error or a limit reached, and shall not judge the workspace.
-3. {#no-result} For a checking or planning step, Hobsmith shall treat a missing or malformed result as a failed step.
-4. {#questions} Hobsmith shall record questions from the result file on the work item in the model.
-5. {#events} Hobsmith shall store the agent's event stream as it arrives, and shall stop an agent that produces no event for a configured time.
-6. {#activity} Hobsmith shall count an agent's reported tool activity as events when judging whether it is silent.
+1. {#claim-only} Hobsmith shall read the outcome from a result file named in the brief, and shall judge the work itself whatever the file says.
+2. {#criteria} An author shall answer each acceptance criterion with evidence, or say why it is not met. Evidence shall exist.
+3. {#incomplete} A result with a missing file or a missing answer shall go back to its author, a limited number of times in a row.
+4. {#broken-off} What an agent had written before it broke off shall be kept, as long as it is within what it may change.
+5. {#no-verdict} A judge that gives no readable verdict shall be tried again, within a limit. Then a person shall be asked.
+6. {#questions} Questions for a person shall be recorded in the model. A question for a role shall be answered by an agent of that role.
+7. {#events} Hobsmith shall store what the agent reports as it arrives, count its tool activity as a sign of life, and stop it after too long a silence.
 
 ## Rationale
 

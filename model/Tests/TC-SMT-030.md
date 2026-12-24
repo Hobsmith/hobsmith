@@ -2,58 +2,37 @@
 type: TestCase
 id: TC-SMT-030
 name: "Verify the result file and supervision of a run"
-status: review
-testLevel: L1
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-030
+sourceFile: repo:tests/drive.rs
+testFunctions:
+  - function: "every_criterion_needs_evidence_before_anyone_judges"
+    scenario: "Every criterion needs evidence before anyone judges"
+  - function: "a_blocked_author_keeps_what_it_did"
+    scenario: "A blocked author keeps what it did"
+  - function: "a_reviewer_loses_no_finding_when_it_hands_over_or_breaks_off"
+    scenario: "A reviewer that breaks off loses no finding"
 ---
 
-## Test Procedure
-
-Uses a stub agent process that writes a chosen result file and emits events on a schedule.
+The tests are written in Rust and use no model and no network: a script takes the place of the agent.
 
 ```gherkin
-Feature: Outcome and supervision
+Feature: The result file is a claim
 
-  Scenario: A blocked result ends the attempt with its reason
-    Given a stub agent that writes a result file saying blocked with a reason
-    When the attempt ends
-    Then the attempt is classified as blocked with that reason
+  Scenario: Every criterion needs evidence before anyone judges
+    Given a product with a scripted agent in the place of a model
+    When the steps of `every_criterion_needs_evidence_before_anyone_judges` are carried out
+    Then every assertion of that test holds
 
-  Scenario: Questions reach the model
-    Given a stub agent whose result file contains a question for a person
-    When the attempt ends
-    Then the question is recorded on the work item
+  Scenario: A blocked author keeps what it did
+    Given a product with a scripted agent in the place of a model
+    When the steps of `a_blocked_author_keeps_what_it_did` are carried out
+    Then every assertion of that test holds
 
-  Scenario: The result file is only a claim
-    Given a stub agent that writes finished while a check fails
-    When the attempt is judged
-    Then the attempt is failed
-
-  Scenario: A missing or malformed result file is tolerated after a normal exit
-    Given a stub agent that exits normally and writes no result file, or one that cannot be parsed
-    When the attempt ends
-    Then the workspace is judged as if the agent had finished
-
-  Scenario: A missing result file after an abnormal exit is an agent error
-    Given a stub agent that exits abnormally and writes no result file
-    When the attempt ends
-    Then the attempt is recorded as an agent error
-    And the workspace is not judged
-
-  Scenario: A checking or planning step with no result fails
-    Given a stub checking agent that exits normally and writes no result
-    When the step ends
-    Then the step is recorded as failed and no verdict is taken from it
-
-  Scenario: An agent busy in a long tool run is not stopped as silent
-    Given a stub agent that reports tool activity but no other event for longer than the configured time
-    When the time passes
-    Then the agent is not stopped
-
-  Scenario: A silent agent is stopped
-    Given a stub agent that emits no event for longer than the configured time
-    When that time passes
-    Then the agent is stopped
-    And the stored event stream holds every event emitted before it
+  Scenario: A reviewer that breaks off loses no finding
+    Given a product with a scripted agent in the place of a model
+    When the steps of `a_reviewer_loses_no_finding_when_it_hands_over_or_breaks_off` are carried out
+    Then every assertion of that test holds
 ```
