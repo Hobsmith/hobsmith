@@ -7,6 +7,7 @@ satisfies:
   - REQ-SMT-020
   - REQ-SMT-030
   - REQ-SMT-033
+  - REQ-SMT-053
 ---
 
 Interface to one coding agent (ADR-SMT-005). An adapter starts the agent in a sandbox with a

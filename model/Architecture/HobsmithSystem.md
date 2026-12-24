@@ -57,6 +57,36 @@ features:
   - name: checkRunner
     type: Part
     typedBy: Architecture::CheckRunner
+  - name: ownerInbox
+    type: Part
+    typedBy: Architecture::OwnerInbox
+  - name: ownerPage
+    type: Part
+    typedBy: Architecture::OwnerPage
+  - name: walkStore
+    type: Part
+    typedBy: Architecture::WalkStore
+  - name: taskRunner
+    type: Part
+    typedBy: Architecture::TaskRunner
+  - name: pluginHost
+    type: Part
+    typedBy: Architecture::PluginHost
+  - name: messageDesk
+    type: Part
+    typedBy: Architecture::MessageDesk
+  - name: resultGuard
+    type: Part
+    typedBy: Architecture::ResultGuard
+  - name: mergeKeeper
+    type: Part
+    typedBy: Architecture::MergeKeeper
+  - name: trialBench
+    type: Part
+    typedBy: Architecture::TrialBench
+  - name: setup
+    type: Part
+    typedBy: Architecture::Setup
 ---
 
 Hobsmith as a whole: one program, `hobsmith`, made of the parts below, working from a product's
@@ -65,7 +95,9 @@ manifest), the component repositories it names, a container runtime and one or m
 
 ```mermaid
 flowchart LR
-  P[Person] -->|hobsmith run| O[Orchestrator]
+  P[Person] -->|commands| OI[OwnerInbox] --> O[Orchestrator]
+  P <-->|sees and decides| PG[OwnerPage] --> OI
+  X[Channels and services] <--> PH[PluginHost] <--> MD[MessageDesk] --> T[TaskRunner] --> O
   O -->|what is missing?| WP[WorkPlanner] --> MC
   O -->|what now?| DE[Decider]
   DE --> MC[ModelClient] --> S[(Syscribe model)]
@@ -83,6 +115,10 @@ flowchart LR
   O --> D[DiffInspector]
   O --> C[CheckRunner] --> SC[Sandbox: checks]
   W -->|commit of record| C
+  O --> WS[(WalkStore)]
+  A -->|result| RG[ResultGuard] --> C
+  C --> MK[MergeKeeper] -->|checked together| PR[(ProductRepository)]
+  TB[TrialBench] -.->|plants faults| C
 ```
 
 The loop first plans: the WorkPlanner assesses the model against its goals and writes missing
@@ -95,3 +131,9 @@ work items. Then, for one work item:
    record, run the checks on it, record the attempt.
 5. On a pass, record evidence and leave a review branch. Otherwise retry within the attempt
    policy, then escalate to a person.
+
+Between two steps of an item, Hobsmith saves where it is (WalkStore), takes up what the owner has changed (OwnerInbox), and lets something
+more pressing go first. A result is judged only when it has everything the item asks for (ResultGuard): first by the checks, then by a
+reviewer, and is merged together with what was merged meanwhile (MergeKeeper). Beside the items, tasks run by the clock, after a merge or
+when something happens outside (TaskRunner, PluginHost, MessageDesk). Setup and TrialBench belong to no run: the one is the way in, the
+other says how far the judges can be trusted.

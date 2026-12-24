@@ -6,6 +6,7 @@ satisfies:
   - REQ-SMT-026
   - REQ-SMT-027
   - REQ-SMT-028
+  - REQ-SMT-045
 ---
 
 The dispatch half of the orchestration (ADR-SMT-012); the WorkPlanner is the other half. It is
