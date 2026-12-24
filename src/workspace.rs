@@ -109,10 +109,18 @@ pub fn sweep(cfg: &Config) -> usize {
         let name = e.file_name().to_string_lossy().into_owned();
         // `PI-XX-012`, and what belongs to it, such as `PI-XX-012-review`.
         let mut parts = name.split('-');
-        let id: Vec<&str> = parts.by_ref().take_while(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())).collect();
+        let id: Vec<&str> = parts.by_ref().map(|p| p.trim_end_matches(".gitconfig")).take_while(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())).collect();
         let Some(n) = id.iter().position(|p| p.chars().all(|c| c.is_ascii_digit())).filter(|n| *n > 0) else { continue };
         let id = id[..=n].join("-");
-        if crate::lock::running(&id) || cfg.state_dir().join("walks").join(format!("{id}.json")).exists() || !e.path().is_dir() {
+        if crate::lock::running(&id) || cfg.state_dir().join("walks").join(format!("{id}.json")).exists() {
+            continue;
+        }
+        if !e.path().is_dir() {
+            // The settings of a workspace that is gone.
+            let of = e.path().with_extension("");
+            if name.ends_with(".gitconfig") && !of.is_dir() {
+                let _ = std::fs::remove_file(e.path());
+            }
             continue;
         }
         gone += usize::from(clear(&e.path()).is_ok());

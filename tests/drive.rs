@@ -2091,6 +2091,7 @@ finish"#);
         assert_eq!(found.contains("found"), place == "tree", "{place}: what was built stays in one tree, and only there: {found}");
         assert_eq!(o.contains("on a clean copy of its result"), place != "tree", "{place}: {o}");
         // Nothing is left of finished work.
+        std::fs::write(p.path("state/hobsmith/demo/work/PI-DM-010-review.gitconfig"), "").unwrap();
         p.run(&["drive"]);
         let left: Vec<String> = std::fs::read_dir(p.path("state/hobsmith/demo/work")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| !n.ends_with("-checks")).collect();
         let mut want: Vec<&str> = if place == "tree" { vec!["tree", "tree.gitconfig"] } else { vec![] };
