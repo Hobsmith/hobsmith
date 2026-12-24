@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-013
 name: "Hobsmith shall reject an attempt whose diff touches paths its task kind does not allow"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

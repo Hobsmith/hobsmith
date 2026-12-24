@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-023
 name: "A passing result's evidence shall be recorded in the model, and Hobsmith shall work without its journal"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

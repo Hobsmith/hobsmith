@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-026
 name: "Hobsmith shall determine what can be done next from the model, and say why the rest cannot"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

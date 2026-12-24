@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-029
 name: "Hobsmith shall build each agent's brief from the model and the task kind, from a versioned template"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

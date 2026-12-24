@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-007
 name: "Hobsmith shall read a work item and its briefing from the model and claim the item before work starts"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

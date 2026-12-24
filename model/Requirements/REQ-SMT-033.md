@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-033
 name: "Hobsmith shall drive agents from different AI ecosystems within one project"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

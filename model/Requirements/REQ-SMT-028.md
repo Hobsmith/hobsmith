@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-028
 name: "Hobsmith shall wait for a person without holding up other work, and record what it waits for"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
