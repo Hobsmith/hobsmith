@@ -2008,6 +2008,45 @@ done
 }
 
 #[test]
+fn a_change_that_no_check_looks_at_is_named_or_sent_back() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    let edit = |f: &str, a: &str, b: &str| {
+        let f = p.root().join(f);
+        let t = std::fs::read_to_string(&f).unwrap();
+        assert!(t.contains(a), "{a} in {t}");
+        std::fs::write(&f, t.replacen(a, b, 1)).unwrap();
+    };
+    edit("hobsmith/kinds.toml", "writable = [\"model/**\"]", "writable = [\"model/**\", \"docs/**\"]");
+    p.git(&["commit", "-qam", "documents too"]);
+    p.script("author", r#"req "$(first)" "do a thing for $item"; mkdir -p docs; echo "$N" > docs/$item.txt
+if [ $item = PI-DM-011 ] && [ $N = 3 ]; then cp .hobsmith/brief.md $FAKE/told
+  printf '{"status": "finished", "summary": "s", "left_out": [{"what": "docs/PI-DM-011.txt", "why": "a note for people"}]}' > .hobsmith/result.json
+else finish; fi"#);
+    p.script("reviewer", "cp .hobsmith/brief.md $FAKE/read-$item; judge pass");
+    let read = |i: &str| std::fs::read_to_string(p.path(&format!("fake/read-{i}"))).unwrap();
+    p.run(&["drive"]);
+    assert!(read("PI-DM-010").contains("1 changed file(s) that no check looked at; look at them yourself. docs/PI-DM-010.txt"), "{}", read("PI-DM-010"));
+    assert!(p.git(&["log", "--all", "--format=%b"]).contains("Hobsmith-Unchecked: docs/PI-DM-010.txt"));
+    // Where every change has to be looked at, it goes back, and the reason reaches the reviewer.
+    std::fs::write(p.root().join("hobsmith/project.toml"), std::fs::read_to_string(p.root().join("hobsmith/project.toml")).unwrap() + "\n[review]\nevery_change_checked = true\n").unwrap();
+    p.write_item("PI-DM-011", "Write a requirement.");
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "strict"]);
+    let o = text(&p.run(&["drive"]));
+    let told = std::fs::read_to_string(p.path("fake/told")).unwrap_or_else(|_| panic!("{o}"));
+    assert!(told.contains("none of them looks at these files") && told.contains("- `docs/PI-DM-011.txt`"), "{told}");
+    assert!(read("PI-DM-011").contains("docs/PI-DM-011.txt (a note for people)"), "{}", read("PI-DM-011"));
+    assert!(done(&p.root(), "PI-DM-011"), "{o}");
+    // Work that only judges look at has nothing to report.
+    let cfg = hobsmith::config::Config::load(&p.root()).unwrap();
+    let docs = ["docs/a.txt".to_string()];
+    assert!(hobsmith::workspace::unlooked(&cfg, &[], &docs).unwrap().is_empty() && hobsmith::workspace::unlooked(&cfg, &["known-mistakes".into()], &docs).unwrap().is_empty());
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

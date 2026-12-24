@@ -239,6 +239,21 @@ pub fn run_command_with(cfg: &Config, dir: &Path, run: &str, env: &[(&str, Strin
     Ok((out.status.success(), tail))
 }
 
+/// Hobsmith's own check, a script that finds mistakes which reviews found before. It runs for every change and looks at few.
+const FOR_MISTAKES: &str = "known-mistakes";
+
+/// The changed files that none of these checks looks at (REQ-SMT-017). A check without a component looks at all. Work without any
+/// command check, such as a text that people or agents judge, has nothing to report: its judges have the whole result.
+pub fn unlooked(cfg: &Config, names: &[String], changed: &[String]) -> Result<Vec<String>> {
+    let checks: Vec<&crate::config::Check> = names.iter().filter(|n| *n != FOR_MISTAKES).filter_map(|n| cfg.components.check.get(n)).filter(|c| c.sort == CheckSort::Command).collect();
+    if checks.is_empty() || checks.iter().any(|c| c.component.is_none()) {
+        return Ok(vec![]);
+    }
+    let paths: Vec<String> = checks.iter().filter_map(|c| cfg.components.component.get(c.component.as_ref()?)).flat_map(|c| c.paths.iter().cloned()).collect();
+    let seen = globset(&paths)?;
+    Ok(changed.iter().filter(|p| !seen.is_match(p)).cloned().collect())
+}
+
 /// Run the kind's command checks on the workspace as it stands. A check is run only when its
 /// component has a changed path (a check with no component always runs). A failed check is
 /// re-run once (REQ-SMT-035); if it still fails, it is run on the base in a scratch clone to

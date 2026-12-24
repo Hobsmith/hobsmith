@@ -44,6 +44,9 @@ reserved = []               # "plan.approve" and/or "adr.accept"
 - `[review] other_model = true`: no step may judge with a model that an author of the same kind uses, in a variant neither. Hobsmith then runs
   nothing until that holds; without it, `hobsmith check` only warns. Models are compared by their names in `profiles.toml`: two names of one model look
   different to it, and so do two versions of one family.
+- `[review] every_change_checked = true`: a result that changes files which none of its checks looks at goes back to its author, who takes them back
+  or gives a reason in `left_out`, for the reviewer to judge. Without it these files are named to the reviewer, and in the commit as `Hobsmith-Unchecked`. A check looks at the paths of its
+  component; one without a component looks at everything. Work without any command check, such as a text that agents or people judge, has nothing to report.
 - `[owner] reserved`: with `plan.approve` reserved, a plan whose review passes still waits for the
   owner; with `adr.accept` reserved, ADRs a merged result proposed stay `proposed`. A delegated
   `adr.accept` requires the model's `.syscribe.toml` not to list `ADR = ["accepted"]` under

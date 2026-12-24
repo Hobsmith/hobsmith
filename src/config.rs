@@ -56,6 +56,9 @@ pub struct ReviewSettings {
     /// No step may judge with a model that an author of the same kind uses.
     #[serde(default)]
     pub other_model: bool,
+    /// A result with changes that no check looks at goes back to its author, unless it says why (REQ-SMT-017).
+    #[serde(default)]
+    pub every_change_checked: bool,
 }
 
 impl OwnerSettings {

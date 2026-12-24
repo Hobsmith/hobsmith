@@ -26,3 +26,4 @@ reserved = []
 # Where independence is asked for: no step may judge with a model that an author of the same kind uses.
 # [review]
 # other_model = true
+# every_change_checked = true     # a changed file that no check looks at sends a result back, unless its author says why

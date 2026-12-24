@@ -28,6 +28,9 @@ const MAX_INCOMPLETE: u32 = 2;
 /// Times a result that conflicts with the moved branch goes back to its author.
 const MAX_CONFLICTS: u32 = 2;
 
+/// Stands among the checks for the files that none of them looked at.
+const UNLOOKED: &str = "unlooked";
+
 /// What a node did: gave a verdict, or ended the run.
 enum Step {
     Verdict(String, String),
@@ -213,7 +216,7 @@ fn subject_of<'a>(v: &Visit, names: (&'a str, &'a str, &'a str), root: &'a Path,
         commit,
         base: &walk.base,
         author_report: format!("Summary: {}\n\nNotes: {}{acceptance}", or_none(&author.summary), or_none(&author.notes)),
-        gate: walk.gate_runs.iter().map(|c| format!("- `{}`: {}{}", c.check, c.verdict, if matches!(c.check.as_str(), "proof" | "planted-faults" | "sources") && !c.output.is_empty() { format!(". {}", c.output) } else { String::new() })).collect::<Vec<_>>().join("\n"),
+        gate: walk.gate_runs.iter().map(|c| format!("- `{}`: {}{}", c.check, c.verdict, if matches!(c.check.as_str(), "proof" | "planted-faults" | "sources" | UNLOOKED) && !c.output.is_empty() { format!(". {}", c.output) } else { String::new() })).collect::<Vec<_>>().join("\n"),
         earlier: walk.earlier_reviews.clone(),
         files: vec![("event.json", serde_json::to_string_pretty(&v.facts)?)],
         facts: Some(v.facts.clone()),
@@ -992,6 +995,7 @@ impl Run<'_> {
             };
             // And all that the item makes is there, or the author says why not.
             let left = crate::complete::left_out(out.result.as_ref());
+            self.walk.excused.extend(left.iter().cloned());
             let lacks: Vec<String> = crate::complete::missing(self.cfg, &w, &self.makes, &self.kind.complete)?.into_iter().filter(|(what, _)| !left.iter().any(|(l, _)| l == what)).map(|(what, how)| format!("`{what}`: {how}")).collect();
             if !lacks.is_empty() {
                 missing.extend(lacks.iter().map(|l| format!("{l}. Add it, or name it in `left_out` with the reason")));
@@ -1204,8 +1208,24 @@ impl Run<'_> {
         let failing: Vec<&CheckRun> = checks.iter().filter(|c| c.verdict == "fail").collect();
         let passed = if sort == Sort::Any { checks.iter().any(|c| c.verdict != "fail" && !brought.contains(&c.check)) && !failing.iter().any(|c| brought.contains(&c.check)) } else { failing.is_empty() };
         if passed {
+            let unlooked = crate::workspace::unlooked(self.cfg, &self.checks(), &changed)?;
+            let open: Vec<&String> = unlooked.iter().filter(|p| !self.walk.excused.contains_key(*p)).collect();
+            if self.cfg.project.review.every_change_checked && !open.is_empty() {
+                let list = open.iter().map(|p| format!("- `{p}`")).collect::<Vec<_>>().join("\n");
+                self.say(&format!("attempt {} is sent back: no check looks at {} of the files it changes", self.walk.attempts, open.len()));
+                self.walk.digest = format!(
+                    "\nYour result passed its checks, but none of them looks at these files, which it changes:\n{list}\n\nThis project wants every change looked at. Take back what the item does not need. For the rest say in your result file why it is right without a check: \"left_out\": [{{\"what\": \"<the file as written above>\", \"why\": \"...\"}}]. The reviewer judges the reason. Your files are as you left them.\n"
+                );
+                self.walk.add_findings();
+                self.walk.gate_runs = checks;
+                return verdict("fail", format!("no check looks at {}", open.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ")));
+            }
             self.walk.gate_passed = self.walk.current.clone();
             self.walk.gate_runs = checks;
+            if !unlooked.is_empty() {
+                let list = unlooked.iter().map(|p| self.walk.excused.get(p).map_or_else(|| p.clone(), |why| format!("{p} ({why})"))).collect::<Vec<_>>().join("; ");
+                self.walk.gate_runs.push(CheckRun { check: UNLOOKED.into(), verdict: format!("{} changed file(s) that no check looked at; look at them yourself", unlooked.len()), runs: 0, output: list });
+            }
             return verdict("pass", "");
         }
         let sig = failing.iter().map(|c| format!("check:{}", c.check)).collect::<Vec<_>>().join(",");
@@ -1344,8 +1364,9 @@ impl Run<'_> {
         let criteria = crate::acceptance::criteria(&self.body);
         let acceptance = if criteria.is_empty() { String::new() } else { format!("\n\nAcceptance:\n{}", crate::acceptance::report(&criteria, &a.acceptance)) };
         let head = format!("{}: {}\n\n{}{acceptance}", self.item, self.name, if a.summary.is_empty() { "(no summary)" } else { a.summary.as_str() });
-        let checks_line = w.gate_runs.iter().map(|c| format!("{}={}", c.check, c.verdict)).collect::<Vec<_>>().join(", ");
-        let trailers = format!("Hobsmith-Item: {}\nHobsmith-Attempt: {}\nHobsmith-Profile: {} ({})\nHobsmith-Prompt: {}\nHobsmith-Checks: {checks_line}\n{}", self.item, a.attempt, a.profile, a.model, a.prompt, crate::acceptance::trailer(&a.acceptance));
+        let unlooked = w.gate_runs.iter().find(|c| c.check == UNLOOKED).map(|c| format!("Hobsmith-Unchecked: {}\n", c.output)).unwrap_or_default();
+        let checks_line = w.gate_runs.iter().filter(|c| c.check != UNLOOKED).map(|c| format!("{}={}", c.check, c.verdict)).collect::<Vec<_>>().join(", ");
+        let trailers = format!("Hobsmith-Item: {}\nHobsmith-Attempt: {}\nHobsmith-Profile: {} ({})\nHobsmith-Prompt: {}\nHobsmith-Checks: {checks_line}\n{unlooked}{}", self.item, a.attempt, a.profile, a.model, a.prompt, crate::acceptance::trailer(&a.acceptance));
         let still = format!("the review still asks for changes after {} round(s); disputed, for the owner", w.rounds);
         let earlier = &w.earlier_reviews;
         let Some((r, by)) = &w.last_review else {
