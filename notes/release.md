@@ -1,7 +1,18 @@
-The first release of Hobsmith, a software factory of AI agents that runs on your own machine.
+**Tell a running agent one more thing.** `hobsmith note <item> "The limit must be 8, not 16"` puts the note into the item's text, and its author goes on from the
+result so far with it, without a restart. Claude Code has it with its next step, in the middle of its work; other agents after the current step. The reviewers
+judge by it too. The page has it at every running item.
 
-You write down what you want in a [Syscribe](https://github.com/sjames/syscribe) model. Agents do the work item by item; your own checks and a
-separate review judge every result; what passes is merged, what does not goes back, and every step is recorded.
+**If you use messages, tasks or several agents at once, take this version:** in 0.1.0 a message could be lost with "database is locked" when two parts of Hobsmith wrote
+at the same moment.
+
+Also new:
+
+- A task that waits for an agent, such as one that asks you something, goes before the next step of a running item.
+- An edit of an item's file counts as soon as it is committed, also while the item is worked on.
+- `hobsmith check` names an item that asks to write what its kind may not. A merge that is held says which files are in its way.
+- Two projects of the same name no longer share their saved state. The state of a project that is gone is put aside, not removed.
+- Claude Code gets a shell where you set `sandbox = "none"`, for a role that has to run something. Everywhere else it has none, as before.
+- Hobsmith's own model has caught up: requirements, architecture, and tests that are linked with the ones that run.
 
 **Install** (Linux, x86-64; nothing has to be built):
 
