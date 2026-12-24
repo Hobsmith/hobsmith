@@ -55,7 +55,7 @@ the new text. A planning round is not saved: it starts again.
 item is under way, its current step ends first; then the author goes on from the result so far with the note, and the checks and reviews follow
 anew. The reviewers read the item's text, so they judge by the note too. The page has it at every running item ("Add a note").
 
-An author that takes messages while it works, Claude Code so far, is told at once and has the note with its next step; then nothing is begun
+The first author of the workflow is told at once where its agent takes messages while it works (Claude Code so far) and has the note with its next step; then nothing is begun
 anew. `hobsmith note` says which of the two it is.
 
 An edit of the item's file does the same as soon as it is committed. A result that waits for you is given back with `send-back` instead, and

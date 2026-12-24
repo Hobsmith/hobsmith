@@ -583,7 +583,8 @@ impl Run<'_> {
             self.say(&format!("attempt {} with {profile_name} ({})", attempt.number, profile.model));
             let mut req = run_request(self.cfg, profile, &w, text, log.clone(), self.ref_dirs.clone());
             let keeps = adapter.keeps_sessions(&req.sandbox);
-            req.author_of = (v.node.changes != Some(false)).then(|| self.item.clone());
+            // Only the lead: a note may ask for what a later author, such as a designer, is not to change.
+            req.author_of = (self.graph.lead_name() == Some(v.name.as_str())).then(|| self.item.clone());
             req.write_by = profile.write_by().filter(|_| keeps);
             req.hand_over_at = profile.hand_over_for(&self.item).filter(|_| keeps);
             // The workspace is at the same place, as that session left it.
