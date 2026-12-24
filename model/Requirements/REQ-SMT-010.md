@@ -1,28 +1,33 @@
 ---
 type: Requirement
 id: REQ-SMT-010
-name: "Hobsmith shall retry a failed attempt with a failure digest, within limits"
-status: review
+name: "Hobsmith shall let an author go on after a failure, told what failed, within limits"
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
   - REQ-SMT-001
 breakdownAdr: ADR-SMT-011
+amendments:
+  - date: 2026-12-24
+    by: claude
+    reason: "Limits per step and a budget per item in place of early stops; unfinished work is continued; approved by the owner on 24 December 2026"
+    kind: scope-change
+    ref: ADR-SMT-034
 verificationMethod: test
 ---
-When an attempt fails its checks, Hobsmith shall start another attempt, giving the agent a digest
-of the failing checks, any checking agent's findings and the current diff, until the attempt limit of the agent profile is reached.
+When a result fails its checks or is sent back by a judge, Hobsmith shall let the author go on from
+its own files, and tell it which checks failed, with their output, and what the judge found.
 
-Hobsmith shall stop before that limit when:
-
-1. {#empty-diff} an attempt produces an empty diff;
-2. {#repeated-diff} an attempt's diff is identical to an earlier attempt's;
-3. {#repeated-failure} the same failure signature occurs in two consecutive attempts.
-
-A failure of a check reported as unreliable shall count neither as a failure signature nor
-against the attempt limit.
+1. {#limits} The workflow shall be able to limit how often each step is visited and say where the work goes then. Each item shall have a budget of attempts and time.
+2. {#budget} When the budget is used up, Hobsmith shall start no new run of the item and ask the owner.
+3. {#no-change} An author that changes nothing shall not simply be started again; the workflow shall say what follows.
+4. {#unfinished} Work cut off by the time limit shall be kept and continued, a limited number of times in a row.
+5. {#failed-once} A failed check shall be run a second time before it counts as failed.
 
 ## Rationale
 
 Retries help up to a point; repeating an attempt that cannot succeed wastes time and money (ADR-
 SMT-011).
+
+Stopping at the same failure twice was left out: an author often comes closer while the same check still fails, and the limits end a loop all the same (the owner, 24 December 2026).

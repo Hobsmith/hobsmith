@@ -13,41 +13,41 @@ verifies:
 Uses a fake agent adapter and a fake check runner.
 
 ```gherkin
-Feature: Retry policy
+Feature: Going on after a failure
 
-  Scenario: A failed attempt is retried with a digest
-    Given an attempt limit of 3 and a first attempt that fails one check
+  Scenario: An author goes on from its files, told what failed
+    Given a first attempt that fails one check
     When the second attempt starts
-    Then its brief contains the failing check's output and the current diff
+    Then its brief contains the failing check's output
+    And its files are as the first attempt left them
 
-  Scenario: The attempt limit ends the retries
-    Given an attempt limit of 3 and attempts that fail with different failures
-    When the run completes
-    Then exactly 3 attempts were made
-
-  Scenario: An empty diff stops the retries
-    Given an attempt that changes nothing
-    When the attempt ends
-    Then no further attempt is started
-
-  Scenario: A repeated diff stops the retries
-    Given a second attempt whose diff equals the first attempt's
-    When the second attempt ends
-    Then no further attempt is started
-
-  Scenario: The digest carries a checking agent's findings
-    Given an attempt failed by a checking agent with two findings
+  Scenario: The brief carries a judge's findings
+    Given a result that a judge sent back with two findings
     When the next attempt's brief is built
-    Then its digest contains both findings
+    Then it contains both findings
 
-  Scenario: An unreliable check does not stop the retries
-    Given two attempts in a row whose only failure is a check reported as unreliable
-    When Hobsmith decides what to do next
-    Then the retries are not stopped for a repeated failure signature
-    And neither failure is counted against the attempt limit
+  Scenario: A step reaches its limit
+    Given a step with a limit of 3 visits
+    When the walk comes to it for the fourth time
+    Then it goes to the step that the limit names
 
-  Scenario: A repeated failure signature stops the retries
-    Given two consecutive attempts with the same failure signature
-    When the second attempt ends
-    Then no further attempt is started
+  Scenario: The budget is used up
+    Given an item that has used its attempts or its time
+    When it is to be run again
+    Then no agent is started, and the owner is asked
+
+  Scenario: An author that changes nothing
+    Given an attempt that leaves the result as it was
+    When the attempt ends
+    Then the walk goes where the workflow says for `unchanged`
+
+  Scenario: Work that ran out of time is continued
+    Given an attempt that is cut off by its time limit with files written
+    When the next attempt starts
+    Then it goes on from these files, and the visit is not counted
+
+  Scenario: A check that fails once
+    Given a check that fails and passes when it is run again
+    When the gate is judged
+    Then the check has passed
 ```
