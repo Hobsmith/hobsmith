@@ -25,7 +25,7 @@ Feature: Determining and writing down the work
 
   Scenario: Planning again writes nothing new
     Given a model that Hobsmith has already planned
-    When Hobsmith plans again without the model having changed
+    When its gap rules are applied again without the model having changed
     Then no work item is added or changed
 
   Scenario: A planning agent is briefed with the goal and its valid proposal is written
@@ -52,8 +52,14 @@ Feature: Determining and writing down the work
     When Hobsmith plans and then decides what can start
     Then the new work item is listed as waiting on a person
 
-  Scenario: Hobsmith's source contains no gap rule
-    Given the gap rules of the example configurations
-    When Hobsmith's source code is searched for their queries and kind names
-    Then none is found
+  Scenario: An item without acceptance criteria is not written
+    Given a fake planning agent that proposes a work item without a list of what holds when it is done
+    When Hobsmith plans
+    Then no proposed work item is written
+    And the report says so
+
+  Scenario: What a review leaves open becomes one item
+    Given a result whose review passed with small remarks open
+    When the result is merged
+    Then one work item holds the remarks, and names the item whose review left them
 ```

@@ -2,24 +2,30 @@
 type: Requirement
 id: REQ-SMT-031
 name: "Hobsmith shall work out the next steps towards a goal and write them into the model"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
   - REQ-SMT-001
 breakdownAdr: ADR-SMT-012
+amendments:
+  - date: 2026-12-24
+    by: claude
+    reason: "Scouts, reviews and splits make items too; every item has acceptance criteria; the commit shows the state of the model; approved by the owner on 24 December 2026"
+    kind: scope-change
+    ref: ADR-SMT-035
 verificationMethod: test
 ---
+For a goal that is not complete, Hobsmith shall determine the next steps and write them into the
+model as work items.
 
-For a goal that is not complete, Hobsmith shall determine the next steps and shall write them into
-the model as work items.
-
-1. {#planning-step} Hobsmith shall launch an agent, briefed with the goal and the current state of the model, to propose the next steps as work items of task kinds the project defines.
-2. {#checked} Hobsmith shall write only a proposal that is valid in the model, is linked to the goal, names only defined task kinds, introduces no dependency cycle and duplicates no existing work item, and shall report why a proposal was not written.
-3. {#gap-rules} Hobsmith shall also apply gap rules declared by the project, each a query over the state of the model and the kind of work item to write when it matches. Hobsmith's code shall contain no gap rule.
-4. {#provenance} Each work item Hobsmith writes shall record the goal it serves, the planning step or gap rule that produced it, and the model revision it was derived from.
-5. {#once} Planning again on an unchanged model shall write nothing.
-6. {#gate} A work item Hobsmith writes shall not start before the approval the project's policy requires for it, if any.
+1. {#planner-and-scout} An agent, briefed with the goal and the state of the model, shall propose items of kinds the project defines.
+2. {#checked} Hobsmith shall write no proposal that is invalid, names an unknown kind, lacks acceptance criteria, needs something nobody makes, contains a cycle or repeats an item, and shall say why.
+3. {#gap-rules} The project shall be able to state rules that turn what a query finds missing into work items, without an agent.
+4. {#from-the-work} The workflow shall be able to make items of what a review leaves open, and of an item that is too large.
+5. {#origin} Each item shall say where it came from. The commit that writes it shall show the state of the model at that time.
+6. {#not-twice} A gap or remark that an open item already covers shall not be written again.
+7. {#approval} A planned item shall not start before its plan is approved, by a person or by the workflow, as the project says.
 
 ## Rationale
 
