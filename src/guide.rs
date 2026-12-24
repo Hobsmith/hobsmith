@@ -23,6 +23,7 @@ const WRITTEN: &[(&str, &str, &str)] = &[
     ("content", "what an agent is told: placeholders, result files, facts, selectors, variants, sections, outputs", include_str!("../defaults/guide/content.md")),
     ("skills", "skill files, how they are chosen, lessons", include_str!("../defaults/guide/skills.md")),
     ("plugins", "events from outside and actions there: writing, enabling and using a plugin", include_str!("../defaults/guide/plugins.md")),
+    ("extending", "all the ways to add to Hobsmith from outside: what each is for, what it gets and answers", include_str!("../defaults/guide/extending.md")),
     ("operating", "running, watching and deciding; the state folder; outages; what to do when something stops", include_str!("../defaults/guide/operating.md")),
     ("setup", "a procedure for an LLM that helps a person configure a product", include_str!("../defaults/guide/setup.md")),
 ];

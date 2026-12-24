@@ -162,7 +162,7 @@ delegated in `[owner]`.
   records, checks, reviews, alarms, id reservations. Read it with `sqlite3`; never edit it.
 - `events.jsonl`: every event of the product in order, one JSON object per line (`v`, `seq`, `at`,
   `run`, `item`, `kind`, `type`, ...). Old files are rotated and gzipped (`events.jsonl.N.gz`).
-  Event types: `drive_start`, `drive_idle`, `drive_end`, `decision`, `gap`, `nudge`, `handover`, `task_node`, `task_end`, `trial`, `results`, `item_start`, `item_end`, `node_enter`, `node_exit`, `limit`,
+  Event types: `work_start` (with the versions of Hobsmith, Syscribe and git), `drive_start`, `drive_idle`, `drive_end`, `decision`, `gap`, `nudge`, `handover`, `task_node`, `task_end`, `trial`, `results`, `item_start`, `item_end`, `node_enter`, `node_exit`, `limit`,
   `attempt_start`, `attempt_end`, `agent`, `check`, `review`, `waiting`, `alarm`, `outage`, `outage_end`.
 - `walks/<item>.json`: where an unfinished item is, for its next run; `inbox/`: decisions waiting to be applied;
   `control.json`: a pause or a stop.
