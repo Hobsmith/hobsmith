@@ -280,3 +280,26 @@ fn a_new_project_works_with_the_agent_that_is_here() {
     assert!(run(&["init", "--agent", "opencode"]).contains("agent      OpenCode"));
     assert!(run(&["init", "--agent", "nix"]).contains("Hobsmith knows claude, opencode, copilot"));
 }
+
+#[test]
+fn every_command_finds_the_project_from_a_folder_below() {
+    let t = tempfile::tempdir().unwrap();
+    let below = t.path().join("some/where");
+    std::fs::create_dir_all(&below).unwrap();
+    let run = |at: &std::path::Path, args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(at).env("XDG_STATE_HOME", t.path().join("state")).env("XDG_CONFIG_HOME", t.path().join("config")).stdin(std::process::Stdio::null()).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    };
+    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(t.path()).status().unwrap().success());
+    git(&["init", "-q"]);
+    run(t.path(), &["init", "--name", "Below", "--prefix", "BL", "--agent", "opencode"]);
+    let p = t.path().join("hobsmith/profiles.toml");
+    let lines = std::fs::read_to_string(&p).unwrap();
+    std::fs::write(&p, lines.lines().map(|l| if l.starts_with("adapter") { format!("{l}\nprogram = \"/bin/true\"\n") } else if l.starts_with("program") { String::new() } else { format!("{l}\n") }).collect::<String>()).unwrap();
+    for c in [&["check"][..], &["next"], &["status"], &["status", "--usage"], &["approvals"], &["allow", "1"], &["refuse", "1", "no"], &["plugins"], &["plugin", "enable", "x"], &["skills"], &["gaps"], &["task"], &["schedule"], &["graph", "goal"], &["history", "PI-BL-1"], &["log", "PI-BL-1"], &["watch", "--once"]] {
+        let o = run(&below, c);
+        assert!(!o.contains("project.toml: No such file") && !o.contains("no top-level repository"), "{c:?}: {o}");
+    }
+    let o = run(std::path::Path::new("/"), &["approvals"]);
+    assert!(o.contains("no top-level repository at or above"), "{o}");
+}

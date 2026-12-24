@@ -542,7 +542,7 @@ fn run(cli: &Cli) -> Result<i32> {
             Ok(exit::SUCCESS)
         }
         Cmd::Plugins => {
-            let cfg = Config::load(&here)?;
+            let cfg = Config::load(&find_root(&here)?)?;
             let all = hobsmith::plugin::installed(&cfg.root);
             let counts = Journal::open(&cfg.journal_path())?.event_counts()?;
             let trusted = local::load()?;
@@ -586,13 +586,13 @@ fn run(cli: &Cli) -> Result<i32> {
             control::refuse_agents()?;
             match what {
                 PluginCmd::Install { from, older } => {
-                    let cfg = Config::load(&here)?;
+                    let cfg = Config::load(&find_root(&here)?)?;
                     let m = plugin::install(&cfg.root, from, *older)?;
                     let dir = cfg.root.join(plugin::DIR).join(&m.name);
                     println!("{}  {}\n\nIt is in {}/{} and does nothing yet. Read it, then: hobsmith plugin enable {}", plugin::wants(&m), trust::signer(&dir, &m, &local::load()?)?.text(), plugin::DIR, m.name, m.name);
                 }
                 PluginCmd::Enable { name, yes, new_signer } => {
-                    let cfg = Config::load(&here)?;
+                    let cfg = Config::load(&find_root(&here)?)?;
                     let local = local::load()?;
                     let dir = cfg.root.join(plugin::DIR).join(name);
                     let m = manifest(&dir)?;
@@ -628,7 +628,7 @@ fn run(cli: &Cli) -> Result<i32> {
             Ok(exit::SUCCESS)
         }
         Cmd::Approvals => {
-            let cfg = Config::load(&here)?;
+            let cfg = Config::load(&find_root(&here)?)?;
             let all = hobsmith::plugin::waiting(&cfg);
             if cli.json {
                 println!("{}", json!({"shape": SHAPE, "approvals": all}));
@@ -648,7 +648,7 @@ fn run(cli: &Cli) -> Result<i32> {
         }
         Cmd::Allow { .. } | Cmd::Refuse { .. } => {
             control::refuse_agents()?;
-            let cfg = Config::load(&here)?;
+            let cfg = Config::load(&find_root(&here)?)?;
             let (id, allow, by, why) = match &cli.cmd {
                 Cmd::Allow { id, by } => (*id, true, by, ""),
                 Cmd::Refuse { id, why, by } => (*id, false, by, why.as_str()),
