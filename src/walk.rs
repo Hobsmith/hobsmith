@@ -187,12 +187,11 @@ impl Walk {
     /// The saved walk of an item, ready to go on: as it was when it was cut short, or from the
     /// graph's start with its result when it stopped on its own, when the item's text or graph
     /// changed, or when it keeps being cut short at one node. None when there is nothing to go on
-    /// from.
-    pub fn resume(cfg: &Config, item: &str, kind: &str, body: &str, start: &str, has_node: impl Fn(&str) -> bool) -> Option<(Walk, How)> {
+    /// from. This only looks.
+    pub fn peek(cfg: &Config, item: &str, kind: &str, body: &str, start: &str, has_node: impl Fn(&str) -> bool) -> Option<(Walk, How)> {
         let mut w = Walk::load(cfg, item)?;
         let known = |c: &str| git(&cfg.root, &["cat-file", "-e", &format!("{c}^{{commit}}")]).is_ok();
         if w.kind != kind || !known(&w.base) || w.current.as_deref().is_some_and(|c| !known(c)) || git(&cfg.root, &["merge-base", "--is-ancestor", &w.base, "HEAD"]).is_err() {
-            Walk::clear(cfg, item);
             return None;
         }
         w.resumed += 1;
@@ -208,13 +207,20 @@ impl Walk {
             let how = if w.granted { How::SentBack } else { How::CutShort };
             return Some((w, how));
         };
-        if w.current.is_none() {
-            Walk::clear(cfg, item);
-            return None;
-        }
+        w.current.as_ref()?;
         w.body = body.into();
         w.restart(start, &note);
         Some((w, How::Again))
+    }
+
+    /// As [`Walk::peek`], and forgets a saved walk that nothing can go on from.
+    pub fn resume(cfg: &Config, item: &str, kind: &str, body: &str, start: &str, has_node: impl Fn(&str) -> bool) -> Option<(Walk, How)> {
+        Walk::load(cfg, item)?;
+        let found = Walk::peek(cfg, item, kind, body, start, has_node);
+        if found.is_none() {
+            Walk::clear(cfg, item);
+        }
+        found
     }
 }
 

@@ -3,7 +3,7 @@
 //! disk (ADR-SMT-034). Each sort of node has a method that returns its verdict.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -46,6 +46,7 @@ struct Visit<'n> {
     chosen: Chosen,
     /// The walk's facts, as the node finds them in `.hobsmith/event.json`.
     facts: Value,
+    model: Option<String>,
     /// The text of the fragments added to an agent's brief, and their files.
     added: String,
     fragments: Vec<String>,
@@ -115,7 +116,7 @@ pub fn run_item(cfg: &Config, local: &Local, journal: &Journal, item: &str, prog
     let (lead_role, lead_profile) = (lead.role.clone().unwrap_or_else(|| "author".into()), lead.profile.clone().context("the workflow's lead agent has no profile")?);
     let e = client.call("get_element", json!({"ref": item, "detail": true}))?;
     let body = crate::acceptance::item_text(&e);
-    let labels = ["/frontmatter/labels", "/frontmatter/tags"].iter().filter_map(|p| e.pointer(p)).filter_map(Value::as_array).flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    let labels = labels_of(&e);
 
     let resumed = Walk::resume(cfg, item, &kind_name, &body, &graph.start, |n| graph.node(n).is_some());
     let how = resumed.as_ref().map(|(_, h)| *h);
@@ -152,14 +153,7 @@ pub fn run_item(cfg: &Config, local: &Local, journal: &Journal, item: &str, prog
         commit_model_files(&root, &mut client, item, &[], &format!("{item}: claimed by Hobsmith"))?;
     }
     let ids_text = reserve_ids(cfg, journal, item, kind, &walk, was_resumed)?;
-    let gate_names = graph.node.values().flat_map(|n| n.all.iter().chain(n.any.iter()).chain(n.command.iter()));
-    let checks_text = gate_names
-        .map(|g| match cfg.components.check[g].run.as_deref() {
-            Some(r) => format!("`{g}` (`{r}`)"),
-            None => format!("`{g}`"),
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
+    let checks_text = checks_words(cfg, &graph);
     let (refs, ref_dirs) = references(cfg, local);
     let scope = item_paths(cfg, &mut client, item, &kind_name)?;
     let never = crate::drive::never_written(kind, &scope);
@@ -179,6 +173,247 @@ pub fn run_item(cfg: &Config, local: &Local, journal: &Journal, item: &str, prog
     }
     let result = run.go();
     run.finish(result, started)
+}
+
+/// The judge that a visit asks for.
+fn review_of(v: &Visit) -> Result<crate::config::Review> {
+    Ok(crate::config::Review {
+        role: v.node.role.clone().unwrap_or_else(|| "reviewer".into()),
+        profile: v.chosen.profile.clone().context("an agent node without a profile")?,
+        template: v.chosen.template.clone().context("an agent node without a template")?,
+        checks: v.node.evidence.clone(),
+        rounds: None,
+        verdicts: v.node.verdicts.clone(),
+    })
+}
+
+/// What a judge looks at: the item (its id, name and text), and the result `commit` with all that the walk knows of it.
+fn subject_of<'a>(v: &Visit, names: (&'a str, &'a str, &'a str), root: &'a Path, walk: &'a Walk, commit: &'a str, skills: crate::skills::Given) -> Result<ReviewSubject<'a>> {
+    let or_none = |s: &str| if s.is_empty() { "(none)".to_string() } else { s.to_string() };
+    let author = walk.author.clone().unwrap_or_default();
+    let criteria = crate::acceptance::criteria(names.2);
+    let acceptance = if criteria.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\nThe item's acceptance criteria, each with the author's answer. Look at the evidence of every one and judge for yourself whether it holds. One that does not hold is a blocking finding that names it (such as A2) in `where`:\n{}",
+            crate::acceptance::report(&criteria, &author.acceptance)
+        )
+    };
+    Ok(ReviewSubject {
+        item: names.0,
+        item_name: names.1,
+        item_body: names.2,
+        repo: root,
+        commit,
+        base: &walk.base,
+        author_report: format!("Summary: {}\n\nNotes: {}{acceptance}", or_none(&author.summary), or_none(&author.notes)),
+        gate: walk.gate_runs.iter().map(|c| format!("- `{}`: {}{}", c.check, c.verdict, if matches!(c.check.as_str(), "proof" | "planted-faults" | "sources") && !c.output.is_empty() { format!(". {}", c.output) } else { String::new() })).collect::<Vec<_>>().join("\n"),
+        earlier: walk.earlier_reviews.clone(),
+        files: vec![("event.json", serde_json::to_string_pretty(&v.facts)?)],
+        facts: Some(v.facts.clone()),
+        outputs: walk.outputs.clone(),
+        added: v.added.clone(),
+        skills,
+        lessons: crate::skills::lessons_text(&walk.lessons),
+    })
+}
+
+/// The brief of a step as it would be given now, and why it is so (ADR-SMT-052 §1).
+#[derive(Debug, serde::Serialize)]
+pub struct Preview {
+    pub item: String,
+    pub kind: String,
+    pub step: String,
+    pub role: String,
+    pub profile: String,
+    pub template: String,
+    /// `default`, or the variants that applied.
+    pub variant: String,
+    pub fragments: Vec<String>,
+    /// The facts of the walk that the choices were made by.
+    pub facts: Value,
+    pub skills: Vec<PreviewSkill>,
+    /// The conditional sections of the template and of the skills given: where, the condition, and whether it is in.
+    pub sections: Vec<PreviewSection>,
+    pub skills_chars: usize,
+    pub skills_room: usize,
+    pub chars: usize,
+    /// What is only known when the step runs, and stands in the brief as a remark.
+    pub open: Vec<String>,
+    pub brief: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct PreviewSkill {
+    pub name: String,
+    /// `in full`, `by name` or `left out`.
+    pub given: String,
+    pub why: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct PreviewSection {
+    pub file: String,
+    pub when: String,
+    pub kept: bool,
+}
+
+/// The brief that `step` of an item would get now; without a step, the one its walk comes to next, or its lead agent's.
+/// Nothing runs, and neither the model nor the walk nor a workspace is touched.
+pub fn preview(cfg: &Config, local: &Local, journal: &Journal, item: &str, step: Option<&str>) -> Result<Preview> {
+    let root = cfg.root.clone();
+    let mut client = ModelClient::start(&cfg.model_dir())?;
+    let w = client.work_item(item)?;
+    let kind_name = w.kind.clone().with_context(|| format!("{item} names no task kind"))?;
+    let kind = cfg.kinds.kind.get(&kind_name).with_context(|| format!("kind `{kind_name}` is not defined"))?;
+    if kind.planner.is_some() {
+        bail!("{item} is a goal: the brief of a planning step cannot be shown before it runs");
+    }
+    let graph = crate::workflow::graph_of(cfg, kind).with_context(|| format!("kind `{kind_name}` has no workflow and no step"))?;
+    let e = client.call("get_element", json!({"ref": item, "detail": true}))?;
+    let body = crate::acceptance::item_text(&e);
+    let head = git(&root, &["rev-parse", "HEAD"])?;
+    let walk = Walk::peek(cfg, item, &kind_name, &body, &graph.start, |n| graph.node(n).is_some()).map(|(w, _)| w).unwrap_or_else(|| Walk::new(item, &kind_name, &body, &head, &graph.start));
+    let is_agent = |n: &str| graph.node(n).is_some_and(|n| n.role.is_some());
+    let agents = || graph.node.iter().filter(|(_, n)| n.role.is_some()).map(|(n, _)| format!("`{n}`")).collect::<Vec<_>>().join(", ");
+    let name = match step {
+        Some(s) if is_agent(s) => s.to_string(),
+        Some(s) if graph.node(s).is_some() => bail!("`{s}` is no step of an agent and has no brief; those of `{kind_name}` are {}", agents()),
+        Some(s) => bail!("the workflow of `{kind_name}` has no step `{s}`; its agents are {}", agents()),
+        None if is_agent(&walk.node) => walk.node.clone(),
+        None => graph.lead_name().context("the workflow has no agent node")?.to_string(),
+    };
+    let mut open = Vec::new();
+    let ids = journal.reservations(item)?;
+    let ids_text = if !globset_of(&kind.writable)?.is_match(format!("{}/x.md", cfg.project.product.model)) {
+        "none: this kind does not create model elements".into()
+    } else if ids.is_empty() {
+        open.push("the new ids it may use".to_string());
+        "(set aside when the item starts)".into()
+    } else {
+        ids_words(&ids)
+    };
+    let (refs, ref_dirs) = references(cfg, local);
+    let scope = item_paths(cfg, &mut client, item, &kind_name)?;
+    let node = graph.node(&name).context("the step went missing")?;
+    let mut quiet = |_: &str| {};
+    let mut run = Run {
+        cfg, local, journal, progress: &mut quiet, client, root, item: item.into(), name: w.name, body, kind_name: kind_name.clone(), kind, checks_text: checks_words(cfg, &graph), graph, refs, ref_dirs, ids_text, scope, labels: labels_of(&e), walk,
+        makes: crate::complete::makes(&e["frontmatter"]), ws: None, usage: Vec::new(), owner_questions: Vec::new(), content: None,
+    };
+    let number = run.walk.visits.get(&name).copied().unwrap_or(0) + 1;
+    let v = run.look(name.clone(), &node, Sort::Agent, number)?;
+    let profile_name = v.chosen.profile.clone().context("an agent node without a profile")?;
+    let profile = cfg.profiles.profile.get(&profile_name).with_context(|| format!("no profile `{profile_name}`"))?;
+    let template_name = v.chosen.template.clone().context("an agent node without a template")?;
+    let template = std::fs::read_to_string(run.root.join("hobsmith").join(&template_name)).with_context(|| format!("reading hobsmith/{template_name}"))?;
+    let judges = v.node.changes == Some(false);
+    let role = v.node.role.clone().unwrap_or_default();
+    let at = crate::skills::Step { kind: &kind_name, role: &role, paths: &run.scope, facts: Some(&v.facts), judges: Some(judges) };
+    let given = skills_for(cfg, profile, at, &v.chosen.skills, &mut |_| {})?;
+
+    let mut sections: Vec<PreviewSection> = Vec::new();
+    let mut note_sections = |file: &str, text: &str| -> Result<()> {
+        for s in brief::uses(text)?.0 {
+            sections.push(PreviewSection { file: file.into(), when: crate::workflow::words(&s), kept: crate::workflow::matches(&s, &v.facts) });
+        }
+        Ok(())
+    };
+    note_sections(&template_name, &template)?;
+    let shown = template.contains("{{skills}}");
+    let mut skills = Vec::new();
+    for s in crate::skills::load(&run.root)? {
+        let step = crate::skills::Step { kind: &kind_name, role: &role, paths: &run.scope, facts: Some(&v.facts), judges: Some(judges) };
+        let (how, why) = match s.why(&step, &v.chosen.skills) {
+            Some(why) if !shown => ("left out", format!("{why}; the template has no `{{{{skills}}}}`")),
+            Some(why) if !given.files.iter().any(|(n, _)| *n == s.name) => ("in full", why),
+            Some(why) if s.load == crate::skills::Load::Listed => ("by name", format!("{why}; it says `load: listed`")),
+            Some(why) => ("by name", format!("{why}; there is no room for all of it")),
+            None if s.fits(&step) => ("left out", format!("only when {}", crate::workflow::words(&s.when))),
+            // Meant for other steps: nothing to explain.
+            None => continue,
+        };
+        let why = match s.kept_from(&step) {
+            Some(h) if how != "left out" => format!("{why}; without `{h}`, which is for {}", if h.contains("Judge") { "who judges" } else { "who writes" }),
+            _ => why,
+        };
+        if how != "left out" {
+            note_sections(&format!("skills/{}.md", s.name), &s.read_by(&step).body)?;
+        }
+        skills.push(PreviewSkill { name: s.name.clone(), given: how.into(), why });
+    }
+    let skills_chars = given.text.len();
+    let brief = if judges {
+        let review = review_of(&v)?;
+        let commit = run.walk.current.clone();
+        let diffstat = match &commit {
+            Some(c) => git(&run.root, &["diff", "--stat", &run.walk.base, c])?,
+            None => {
+                open.push("the result it judges".into());
+                "(there is no result yet)".into()
+            }
+        };
+        let evidence = if review.checks.is_empty() {
+            "none declared".to_string()
+        } else {
+            open.push("what the review checks say".into());
+            review.checks.iter().map(|c| format!("### `{c}`: (it runs before the review)")).collect::<Vec<_>>().join("\n\n")
+        };
+        let subject = subject_of(&v, (&run.item, &run.name, &run.body), &run.root, &run.walk, commit.as_deref().unwrap_or("(none yet)"), given)?;
+        let values = review_values(cfg, &review, &subject, &run.refs, diffstat, &evidence);
+        brief::render_with(&template, &values, Some(&v.facts))? + &v.added + if review.verdicts.is_empty() { FINDINGS_RULE } else { "" }
+    } else {
+        let (values, _) = run.author_values(&v, &role, &profile.attempt_time, &given)?;
+        brief::render_with(&template, &values, Some(&v.facts))?
+    };
+    Ok(Preview {
+        item: item.into(), kind: kind_name, step: name, role, profile: profile_name, template: template_name, variant: v.chosen.label.clone(), fragments: v.fragments.clone(), facts: v.facts.clone(), skills, sections, skills_chars,
+        skills_room: crate::skills::budget_chars(profile.context_budget, profile.brief_share), chars: brief.len(), open, brief,
+    })
+}
+
+impl Preview {
+    /// Why the brief is as it is, in lines for a terminal.
+    pub fn explained(&self) -> String {
+        let mut o = format!("{}: the brief of `{}` (role {}, profile {}), as it would be now\n", self.item, self.step, self.role, self.profile);
+        o.push_str(&format!("  situation   visit {}, came from {}, verdict {}\n", self.facts["visit"], self.facts["came_from"].as_str().filter(|s| !s.is_empty()).unwrap_or("nowhere yet"), self.facts["verdict"].as_str().unwrap_or("none")));
+        o.push_str(&format!("  template    {} ({})\n", self.template, if self.variant == "default" { "no variant applies" } else { &self.variant }));
+        for f in &self.fragments {
+            o.push_str(&format!("  added       {f}\n"));
+        }
+        for s in &self.sections {
+            o.push_str(&format!("  section     {} when {}: {}\n", s.file, s.when, if s.kept { "in" } else { "out" }));
+        }
+        for s in &self.skills {
+            o.push_str(&format!("  skill       {}, {}: {}\n", s.name, s.given, s.why));
+        }
+        o.push_str(&format!("  size        {} characters; {} of them skills, for which there is room for {}\n", self.chars, self.skills_chars, self.skills_room));
+        if !self.open.is_empty() {
+            o.push_str(&format!("  not yet     {}\n", self.open.join("; ")));
+        }
+        o
+    }
+}
+
+/// The gate's checks for a brief, each with the command that the agent may run.
+fn checks_words(cfg: &Config, graph: &Workflow) -> String {
+    let names = graph.node.values().flat_map(|n| n.all.iter().chain(n.any.iter()).chain(n.command.iter()));
+    names
+        .map(|g| match cfg.components.check[g].run.as_deref() {
+            Some(r) => format!("`{g}` (`{r}`)"),
+            None => format!("`{g}`"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn ids_words(blocks: &[crate::journal::Reservation]) -> String {
+    blocks.iter().map(|b| format!("{p}-{:03} to {p}-{:03}", b.first, b.last, p = b.prefix)).collect::<Vec<_>>().join("; ")
+}
+
+fn labels_of(e: &Value) -> Vec<String> {
+    ["/frontmatter/labels", "/frontmatter/tags"].iter().filter_map(|p| e.pointer(p)).filter_map(Value::as_array).flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
 
 /// The question to the owner when the item has used its budget (ADR-SMT-023).
@@ -209,7 +444,7 @@ fn reserve_ids(cfg: &Config, journal: &Journal, item: &str, kind: &Kind, walk: &
             blocks.push(journal.reserve(item, prefix, *h, kind.id_block.unwrap_or(ID_BLOCK))?);
         }
     }
-    Ok(blocks.iter().map(|b| format!("{p}-{:03} to {p}-{:03}", b.first, b.last, p = b.prefix)).collect::<Vec<_>>().join("; "))
+    Ok(ids_words(&blocks))
 }
 
 impl Run<'_> {
@@ -459,8 +694,22 @@ impl Run<'_> {
         self.summary(outcome, self.walk.reason_in.clone())
     }
 
-    /// Gather what a visit needs: the walk's facts, the variant they choose, and added fragments.
+    /// Gather what a visit needs, and record that the walk enters the node.
     fn enter<'n>(&mut self, name: String, node: &'n Node, sort: Sort, number: u32) -> Result<Visit<'n>> {
+        let v = self.look(name, node, sort, number)?;
+        self.journal.event(
+            "node_enter",
+            Some(&self.item),
+            json!({"kind": self.kind_name, "node": v.name, "sort": format!("{sort:?}").to_lowercase(), "visit": number, "came_from": v.facts["came_from"], "verdict_in": self.walk.verdict_in, "variant": (sort == Sort::Agent).then(|| v.chosen.label.clone()), "profile": v.chosen.profile, "model": v.model}),
+        );
+        if sort == Sort::Agent {
+            self.walk.fragments.clear();
+        }
+        Ok(v)
+    }
+
+    /// What a visit needs: the walk's facts, the variant they choose, and added fragments.
+    fn look<'n>(&self, name: String, node: &'n Node, sort: Sort, number: u32) -> Result<Visit<'n>> {
         let w = &self.walk;
         let came_from = w.path.last().and_then(|p| p.split(':').next()).unwrap_or("").to_string();
         let model = node.profile.as_deref().and_then(|p| self.cfg.profiles.profile.get(p)).map(|p| p.model.clone());
@@ -485,20 +734,15 @@ impl Run<'_> {
         }
         .to_json();
         let chosen = node.choose(&facts, &self.item, &name);
-        self.journal.event(
-            "node_enter",
-            Some(&self.item),
-            json!({"kind": self.kind_name, "node": name, "sort": format!("{sort:?}").to_lowercase(), "visit": number, "came_from": came_from, "verdict_in": w.verdict_in, "variant": (sort == Sort::Agent).then(|| chosen.label.clone()), "profile": chosen.profile, "model": model}),
-        );
         let (mut added, mut fragments) = (String::new(), Vec::new());
         if sort == Sort::Agent {
-            for f in std::mem::take(&mut self.walk.fragments).into_iter().chain(chosen.add.iter().cloned()) {
+            for f in self.walk.fragments.iter().chain(&chosen.add).cloned() {
                 let text = std::fs::read_to_string(self.root.join("hobsmith").join(&f)).with_context(|| format!("reading hobsmith/{f}"))?;
                 added.push_str(&format!("\n{}\n", brief::sections(&text, Some(&facts))?));
                 fragments.push(f);
             }
         }
-        Ok(Visit { name, node, number, chosen, facts, added, fragments })
+        Ok(Visit { name, node, number, chosen, facts, model, added, fragments })
     }
 
     fn visit(&mut self, v: &Visit, sort: Sort) -> Result<Step> {
@@ -528,6 +772,34 @@ impl Run<'_> {
         Ok(())
     }
 
+    /// What an author's brief is filled with, and the outputs of earlier steps among it.
+    #[allow(clippy::type_complexity)]
+    fn author_values(&mut self, v: &Visit, role: &str, attempt_time: &str, given: &crate::skills::Given) -> Result<(BTreeMap<String, String>, Vec<(String, String)>)> {
+        let out_values: Vec<(String, String)> = self.walk.outputs.iter().map(|(k, v)| (format!("out.{k}"), v.clone())).collect();
+        let mut values: BTreeMap<String, String> = BTreeMap::new();
+        let criteria = crate::acceptance::criteria(&self.body);
+        values.insert("role".into(), role.to_string());
+        values.insert("item_id".into(), self.item.clone());
+        values.insert("item_name".into(), self.name.clone());
+        values.insert("item_body".into(), self.body.clone());
+        values.insert("model".into(), self.cfg.project.product.model.clone());
+        values.insert("references".into(), self.refs.clone());
+        values.insert("writable".into(), self.kind.writable.join(", "));
+        values.insert("protected".into(), if self.kind.protected.is_empty() { "nothing listed".into() } else { self.kind.protected.join(", ") });
+        values.insert("checks".into(), self.checks_text.clone());
+        values.insert("digest".into(), format!("{}{}{}{}", crate::acceptance::brief(&criteria), crate::complete::brief(&self.makes), self.walk.digest, v.added));
+        values.insert("result_path".into(), RESULT_FILE.into());
+        values.insert("attempt_time".into(), attempt_time.to_string());
+        values.insert("ids".into(), self.ids_text.clone());
+        values.insert("roles".into(), roles_text(self.cfg));
+        values.insert("board".into(), board_text(self.journal, &mut self.client, &self.item)?);
+        values.insert("skills".into(), given.text.clone());
+        for (k, v) in &out_values {
+            values.insert(k.clone(), v.clone());
+        }
+        Ok((values, out_values))
+    }
+
     /// An agent that may change files: it works in the workspace, and its result is kept as a commit.
     fn author(&mut self, v: &Visit) -> Result<Step> {
         let role = v.node.role.clone().unwrap_or_default();
@@ -537,34 +809,14 @@ impl Run<'_> {
         ready(self.cfg, &profile_name, adapter.as_ref(), self.progress)?;
         let template_name = v.chosen.template.clone().context("an agent node without a template")?;
         let template = std::fs::read_to_string(self.root.join("hobsmith").join(&template_name)).with_context(|| format!("reading hobsmith/{template_name}"))?;
-        let given = skills_for(self.cfg, profile, crate::skills::Step { kind: &self.kind_name, role: &role, paths: &self.scope, facts: Some(&v.facts) }, &v.chosen.skills, self.progress)?;
+        let given = skills_for(self.cfg, profile, crate::skills::Step { kind: &self.kind_name, role: &role, paths: &self.scope, facts: Some(&v.facts), judges: Some(false) }, &v.chosen.skills, self.progress)?;
         self.walk.attempts += 1;
         let mut question_rounds = 0;
         let criteria = crate::acceptance::criteria(&self.body);
         loop {
             let w = self.open_workspace()?;
-            let out_values: Vec<(String, String)> = self.walk.outputs.iter().map(|(k, v)| (format!("out.{k}"), v.clone())).collect();
-            let mut values: BTreeMap<&str, String> = BTreeMap::new();
-            values.insert("role", role.clone());
-            values.insert("item_id", self.item.clone());
-            values.insert("item_name", self.name.clone());
-            values.insert("item_body", self.body.clone());
-            values.insert("model", self.cfg.project.product.model.clone());
-            values.insert("references", self.refs.clone());
-            values.insert("writable", self.kind.writable.join(", "));
-            values.insert("protected", if self.kind.protected.is_empty() { "nothing listed".into() } else { self.kind.protected.join(", ") });
-            values.insert("checks", self.checks_text.clone());
-            values.insert("digest", format!("{}{}{}{}", crate::acceptance::brief(&criteria), crate::complete::brief(&self.makes), self.walk.digest, v.added));
-            values.insert("result_path", RESULT_FILE.into());
-            values.insert("attempt_time", profile.attempt_time.clone());
-            values.insert("ids", self.ids_text.clone());
-            values.insert("roles", roles_text(self.cfg));
-            values.insert("board", board_text(self.journal, &mut self.client, &self.item)?);
-            values.insert("skills", given.text.clone());
+            let (values, out_values) = self.author_values(v, &role, &profile.attempt_time, &given)?;
             given.write_to(&w.dir)?;
-            for (k, v) in &out_values {
-                values.insert(k.as_str(), v.clone());
-            }
             let text = brief::render_with(&template, &values, Some(&v.facts))?;
             std::fs::write(w.dir.join(HOBSMITH_DIR).join("brief.md"), &text)?;
             std::fs::write(w.dir.join(crate::workflow::EVENT_FILE), serde_json::to_string_pretty(&v.facts)?)?;
@@ -851,45 +1103,11 @@ impl Run<'_> {
         let Some(commit) = self.walk.current.clone() else {
             return verdict("failed", "there is no result to judge yet");
         };
-        let review = crate::config::Review {
-            role: v.node.role.clone().unwrap_or_else(|| "reviewer".into()),
-            profile: v.chosen.profile.clone().context("an agent node without a profile")?,
-            template: v.chosen.template.clone().context("an agent node without a template")?,
-            checks: v.node.evidence.clone(),
-            rounds: None,
-            verdicts: v.node.verdicts.clone(),
-        };
-        let or_none = |s: &str| if s.is_empty() { "(none)".to_string() } else { s.to_string() };
-        let author = self.walk.author.clone().unwrap_or_default();
+        let review = review_of(v)?;
         let profile = self.cfg.profiles.profile.get(&review.profile).with_context(|| format!("no profile `{}`", review.profile))?;
-        let skills = skills_for(self.cfg, profile, crate::skills::Step { kind: &self.kind_name, role: &review.role, paths: &self.scope, facts: Some(&v.facts) }, &v.chosen.skills, self.progress)?;
+        let skills = skills_for(self.cfg, profile, crate::skills::Step { kind: &self.kind_name, role: &review.role, paths: &self.scope, facts: Some(&v.facts), judges: Some(true) }, &v.chosen.skills, self.progress)?;
         self.record_content(v, &review.template, &skills.names, self.walk.outputs.keys().cloned().collect(), String::new())?;
-        let criteria = crate::acceptance::criteria(&self.body);
-        let acceptance = if criteria.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "\n\nThe item's acceptance criteria, each with the author's answer. Look at the evidence of every one and judge for yourself whether it holds. One that does not hold is a blocking finding that names it (such as A2) in `where`:\n{}",
-                crate::acceptance::report(&criteria, &author.acceptance)
-            )
-        };
-        let subject = ReviewSubject {
-            item: &self.item,
-            item_name: &self.name,
-            item_body: &self.body,
-            repo: &self.root,
-            commit: &commit,
-            base: &self.walk.base,
-            author_report: format!("Summary: {}\n\nNotes: {}{acceptance}", or_none(&author.summary), or_none(&author.notes)),
-            gate: self.walk.gate_runs.iter().map(|c| format!("- `{}`: {}{}", c.check, c.verdict, if matches!(c.check.as_str(), "proof" | "planted-faults" | "sources") && !c.output.is_empty() { format!(". {}", c.output) } else { String::new() })).collect::<Vec<_>>().join("\n"),
-            earlier: self.walk.earlier_reviews.clone(),
-            files: vec![("event.json", serde_json::to_string_pretty(&v.facts)?)],
-            facts: Some(v.facts.clone()),
-            outputs: self.walk.outputs.clone(),
-            added: v.added.clone(),
-            skills,
-            lessons: crate::skills::lessons_text(&self.walk.lessons),
-        };
+        let subject = subject_of(v, (&self.item, &self.name, &self.body), &self.root, &self.walk, &commit, skills)?;
         let r = run_review(self.cfg, self.journal, &review, &subject, &self.refs, &self.ref_dirs, self.progress)?;
         self.walk.outputs.extend(r.outputs.clone());
         if r.verdict == "revise" {

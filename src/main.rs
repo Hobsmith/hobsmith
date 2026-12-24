@@ -104,6 +104,12 @@ enum Cmd {
         #[arg(long)]
         follow: bool,
     },
+    /// The brief that an item's agent would get now, and why each part is in it. Nothing runs.
+    Brief {
+        item: String,
+        /// The step of the item's workflow; without it, the one that comes next.
+        step: Option<String>,
+    },
     /// An item's runs from the event stream: the nodes it walked, attempts, checks and reviews.
     History { item: String },
     /// Internal: the byte bridge used inside a sandbox (`tcp <addr> <socket>` or `unix <socket> <addr>`).
@@ -296,7 +302,7 @@ fn next_actions(cfg: &Config) -> Result<serde_json::Value> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     // A command that only prints ends quietly when its reader does (`hobsmith log X | head`).
-    if matches!(cli.cmd, Cmd::Log { .. } | Cmd::History { .. } | Cmd::Guide { .. } | Cmd::Next | Cmd::Approvals | Cmd::Check | Cmd::Plugins | Cmd::Status { alarm: false, .. }) {
+    if matches!(cli.cmd, Cmd::Brief { .. } | Cmd::Log { .. } | Cmd::History { .. } | Cmd::Guide { .. } | Cmd::Next | Cmd::Approvals | Cmd::Check | Cmd::Plugins | Cmd::Status { alarm: false, .. }) {
         // SAFETY: before any thread is started.
         unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     }
@@ -972,6 +978,18 @@ fn run(cli: &Cli) -> Result<i32> {
                     }
                 }
             }
+        }
+        Cmd::Brief { item, step } => {
+            let cfg = load_checked(&here)?;
+            let journal = Journal::open(&cfg.journal_path())?;
+            let p = hobsmith::run::preview(&cfg, &local::load()?, &journal, item, step.as_deref())?;
+            if cli.json {
+                println!("{}", json!({"shape": SHAPE, "brief": p}));
+                return Ok(exit::SUCCESS);
+            }
+            print!("{}", p.explained());
+            println!("\n{}\n{}", "-".repeat(72), p.brief.trim_end());
+            Ok(exit::SUCCESS)
         }
         Cmd::Log { item, follow } => {
             let follow = *follow;

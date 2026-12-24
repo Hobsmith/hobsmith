@@ -18,6 +18,9 @@ pub const WORKSPACE_DIR: &str = ".hobsmith/skills";
 
 /// The heading of the lessons of a skill.
 const LESSONS: &str = "## Lessons";
+/// What only an author gets, and what only a judge gets.
+const STEPS: &str = "## Steps";
+const JUDGE_BY: &str = "## Judge by";
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +29,11 @@ struct For {
     kinds: Vec<String>,
     #[serde(default)]
     roles: Vec<String>,
+    /// Roles that write with it, and roles that judge by it (ADR-SMT-052 §4).
+    #[serde(default)]
+    authors: Vec<String>,
+    #[serde(default)]
+    judges: Vec<String>,
     #[serde(default)]
     paths: Vec<String>,
 }
@@ -59,7 +67,10 @@ pub struct Skill {
     pub name: String,
     pub description: String,
     pub kinds: Vec<String>,
+    /// Every role it is for, those of `authors` and `judges` among them.
     pub roles: Vec<String>,
+    pub authors: Vec<String>,
+    pub judges: Vec<String>,
     pub paths: Vec<String>,
     pub when: Selector,
     pub load: Load,
@@ -92,7 +103,9 @@ impl Skill {
             name: front.name,
             description: front.description.trim().to_string(),
             kinds: front.for_.kinds,
-            roles: front.for_.roles,
+            roles: [front.for_.roles, front.for_.authors.clone(), front.for_.judges.clone()].concat(),
+            authors: front.for_.authors,
+            judges: front.for_.judges,
             paths: front.for_.paths,
             when,
             load: front.load,
@@ -102,9 +115,59 @@ impl Skill {
         })
     }
 
+    /// The section that this reader does not get (ADR-SMT-052 §4): an author not `Judge by`, a judge not `Steps` if there is a
+    /// `Judge by` in its place. What stands under other headings goes to both. The role decides if `for` says so, or else the step.
+    pub fn kept_from(&self, c: &Step) -> Option<&'static str> {
+        section(&self.body, JUDGE_BY)?;
+        let has = |l: &[String]| l.iter().any(|r| r == "*" || r == c.role);
+        let judge = match (has(&self.authors), has(&self.judges)) {
+            (true, false) => Some(false),
+            (false, true) => Some(true),
+            _ => c.judges,
+        };
+        judge.map(|j| if j { STEPS } else { JUDGE_BY })
+    }
+
+    /// The skill as this reader gets it.
+    pub fn read_by(&self, c: &Step) -> Skill {
+        let mut s = self.clone();
+        if let Some(h) = self.kept_from(c) {
+            s.body = without(&self.body, h);
+            s.text = without(&self.text, h);
+        }
+        s
+    }
+
     /// Where the skill is, relative to the repository.
     pub fn path(&self) -> String {
         format!("{DIR}/{}.md", self.name)
+    }
+}
+
+/// Where the section with this heading is: its heading and all up to the next of its level. What looks like a heading in a
+/// block of code is none.
+fn section(text: &str, heading: &str) -> Option<std::ops::Range<usize>> {
+    let (mut at, mut code, mut start) = (0, false, None);
+    for l in text.split_inclusive('\n') {
+        let t = l.trim_end();
+        if t.starts_with("```") {
+            code = !code;
+        } else if !code && t.starts_with("## ") {
+            match start {
+                Some(s) => return Some(s..at),
+                None if t == heading => start = Some(at),
+                None => {}
+            }
+        }
+        at += l.len();
+    }
+    start.map(|s| s..text.len())
+}
+
+fn without(text: &str, heading: &str) -> String {
+    match section(text, heading) {
+        Some(r) => format!("{}{}", &text[..r.start], &text[r.end..]),
+        None => text.to_string(),
     }
 }
 
@@ -131,6 +194,8 @@ pub struct Step<'a> {
     pub paths: &'a [String],
     /// The walk's facts (ADR-SMT-029), for a skill's `when`.
     pub facts: Option<&'a Value>,
+    /// Whether it judges what another has made; none where neither is so, as for an answer to a question.
+    pub judges: Option<bool>,
 }
 
 /// The literal front of a glob: `stack/modules/**` is `stack/modules/`.
@@ -145,11 +210,34 @@ fn overlap(a: &str, b: &str) -> bool {
 }
 
 impl Skill {
+    /// Why a step gets this skill, in words; none when it does not.
+    pub fn why(&self, c: &Step, named: &[String]) -> Option<String> {
+        if named.contains(&self.name) && !self.applies(c) {
+            return Some("a variant of the step names it".into());
+        }
+        if !self.applies(c) {
+            return None;
+        }
+        let by = if let Some(r) = self.roles.iter().find(|r| *r == "*" || *r == c.role) {
+            if r == "*" { "for every role".into() } else { format!("for the role `{r}`") }
+        } else if let Some(k) = self.kinds.iter().find(|k| *k == "*" || *k == c.kind) {
+            if k == "*" { "for every kind of work".into() } else { format!("for the kind `{k}`") }
+        } else {
+            let p = self.paths.iter().find(|p| c.paths.iter().any(|q| overlap(p, q))).map(String::as_str).unwrap_or_default();
+            format!("for the path `{p}`, which the item may write")
+        };
+        Some(if self.when.is_empty() { by } else { format!("{by}, as the situation is now") })
+    }
+
     /// Whether Hobsmith gives this skill to a step: any of `for` matches, and `when`, if there is
     /// one, matches the facts.
     pub fn applies(&self, c: &Step) -> bool {
-        let by_for = self.kinds.iter().any(|k| k == "*" || k == c.kind) || self.roles.iter().any(|r| r == "*" || r == c.role) || self.paths.iter().any(|p| c.paths.iter().any(|q| overlap(p, q)));
-        by_for && (self.when.is_empty() || c.facts.is_some_and(|f| crate::workflow::matches(&self.when, f)))
+        self.fits(c) && (self.when.is_empty() || c.facts.is_some_and(|f| crate::workflow::matches(&self.when, f)))
+    }
+
+    /// Whether it is meant for such a step, whatever the situation.
+    pub fn fits(&self, c: &Step) -> bool {
+        self.kinds.iter().any(|k| k == "*" || k == c.kind) || self.roles.iter().any(|r| r == "*" || r == c.role) || self.paths.iter().any(|p| c.paths.iter().any(|q| overlap(p, q)))
     }
 }
 
@@ -338,12 +426,15 @@ pub fn problems(root: &Path, kinds: &[String], roles: &[String]) -> Vec<String> 
                     out.push(format!("{}: `for.kinds` names `{k}`, which is not a kind", s.path()));
                 }
                 for r in s.roles.iter().filter(|r| *r != "*" && !roles.contains(r)) {
-                    out.push(format!("{}: `for.roles` names `{r}`, which is not a role", s.path()));
+                    out.push(format!("{}: `for` names `{r}`, which is not a role", s.path()));
                 }
                 for p in &s.paths {
                     if let Err(e) = globset::Glob::new(p) {
                         out.push(format!("{}: `for.paths` pattern `{p}`: {e}", s.path()));
                     }
+                }
+                if !s.judges.is_empty() && section(&s.body, JUDGE_BY).is_none() {
+                    out.push(format!("{}: `for.judges` names who judges by it, and it has no section `{JUDGE_BY}`", s.path()));
                 }
                 if s.kinds.is_empty() && s.roles.is_empty() && s.paths.is_empty() {
                     out.push(format!("{}: `for` is empty, so only a node variant can give it", s.path()));
@@ -370,6 +461,25 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn an_author_and_a_judge_read_one_skill_each_for_their_task() {
+        let text = "---\nname: two\ndescription: d\nfor:\n  authors: [writer]\n  judges: [editor]\n---\n\n## Rules\n\nR.\n\n## Steps\n\nS.\n\n```\n## Judge by\n```\n\n## Judge by\n\nJ.\n\n## Lessons\n\n- (PI-1) L.\n";
+        let s = Skill::parse("two", text).unwrap();
+        let read = |role, judges| s.read_by(&Step { role, judges, ..Step::default() }).body;
+        let (a, j) = (read("writer", Some(false)), read("editor", Some(true)));
+        assert!(a.contains("S.") && a.contains("```\n## Judge by\n```") && !a.contains("J."), "a heading in code is none: {a}");
+        assert!(j.contains("J.") && !j.contains("S."), "{j}");
+        for r in [&a, &j] {
+            assert!(r.contains("R.") && r.contains("(PI-1) L."), "{r}");
+        }
+        assert_eq!(read("writer", Some(true)), a, "`for` says who is which, whatever the step does");
+        assert_eq!(read("tester", Some(true)), j, "or else the step decides");
+        assert_eq!(read("tester", None), s.body, "who answers a question gets all of it");
+        assert!(s.applies(&Step { role: "editor", ..Step::default() }) && !s.applies(&Step { role: "tester", ..Step::default() }));
+        let plain = Skill::parse("p", "---\nname: p\ndescription: d\nfor:\n  roles: [editor]\n---\n\n## Steps\n\nS.\n").unwrap();
+        assert_eq!(plain.read_by(&Step { role: "editor", judges: Some(true), ..Step::default() }).body, plain.body, "without `Judge by` all is as before");
+    }
+
     const SKILL: &str = "---\nname: bsw-module\ndescription: How a module is laid out\nfor:\n  kinds: [code]\n  paths: [\"stack/modules/**\"]\nwhen:\n  verdict: revise\nload: full\nsources: [ADR-EX-005]\n---\n\n## Steps\n\nWrite small steps.\n\n## Lessons\n\n- (PI-1) End every file with a newline.\n\n## Other\n";
 
     #[test]
@@ -380,7 +490,7 @@ mod tests {
         assert!(Skill::parse("other", SKILL).unwrap_err().to_string().contains("must equal the file name"));
         assert!(Skill::parse("x", "no front matter").is_err());
         let facts = json!({"verdict": "revise"});
-        let c = |kind, paths: &'static [String], facts| Step { kind, role: "author", paths, facts };
+        let c = |kind, paths: &'static [String], facts| Step { kind, role: "author", paths, facts, judges: None };
         // The kind matches, and `when` matches the facts.
         assert!(s.applies(&c("code", &[], Some(&facts))));
         // `when` does not match, or there are no facts.
@@ -400,7 +510,7 @@ mod tests {
         let rare = "---\nname: rare\ndescription: Seldom needed\nfor:\n  kinds: [code]\nload: listed\n---\n\nBody of rare.\n";
         let (a, b, c) = (Skill::parse("bsw-module", &SKILL.replace("when:\n  verdict: revise\n", "")).unwrap(), Skill::parse("big", &big).unwrap(), Skill::parse("rare", rare).unwrap());
         let all = [a, b, c];
-        let chosen = choose(&all, &Step { kind: "code", role: "author", paths: &[], facts: None }, &[]);
+        let chosen = choose(&all, &Step { kind: "code", role: "author", paths: &[], facts: None, judges: None }, &[]);
         assert_eq!(chosen.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["big", "bsw-module", "rare"]);
         let g = give(&chosen, 350);
         assert!(g.text.contains("### big: Large") && !g.text.contains("### bsw-module"), "{}", g.text);

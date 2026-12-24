@@ -45,3 +45,5 @@ The rules stay what they are: matches and substitutions, no expressions, no code
 ## Accepted
 
 By the owner on 24 December 2026 ("Yes to all"), to be built with 1 first and then 4.
+
+Built so far: 1 (PI-SMT-110) and 4 (PI-SMT-111).

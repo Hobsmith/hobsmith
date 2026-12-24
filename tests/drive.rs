@@ -1755,6 +1755,41 @@ fn an_item_that_recurs_is_done_for_this_time_and_comes_back() {
 }
 
 #[test]
+fn the_brief_can_be_seen_before_it_runs_and_is_the_one_the_agent_gets() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    let skill = |name: &str, head: &str, body: &str| std::fs::write(p.root().join(format!("hobsmith/skills/{name}.md")), format!("---\nname: {name}\ndescription: about {name}\n{head}---\n\n{body}\n")).unwrap();
+    skill("again", "for:\n  kinds: [\"*\"]\nwhen:\n  visit: \">=2\"\n", "Only the second time.");
+    skill("elsewhere", "for:\n  roles: [\"planner\"]\n", "Not for an author.");
+    skill("rare", "for:\n  kinds: [\"*\"]\nload: listed\n", "Seldom needed.\n{{#when verdict=revise}}\nAfter a review.\n{{/when}}");
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "skills"]);
+    let before = (p.git(&["rev-parse", "HEAD"]), p.item("PI-DM-010"));
+    let v: serde_json::Value = serde_json::from_slice(&p.run(&["--json", "brief", "PI-DM-010"]).stdout).unwrap();
+    let b = &v["brief"];
+    let of = |n: &str| b["skills"].as_array().unwrap().iter().find(|s| s["name"] == n).map(|s| format!("{}: {}", s["given"].as_str().unwrap(), s["why"].as_str().unwrap()));
+    assert_eq!(of("again").unwrap(), "left out: only when `visit` is >=2");
+    assert_eq!(of("elsewhere"), None, "what is meant for others is not listed");
+    assert_eq!(of("rare").unwrap(), "by name: for every kind of work; it says `load: listed`");
+    assert!(b["sections"].as_array().unwrap().iter().any(|s| s["file"] == "skills/rare.md" && s["kept"] == false), "{}", b["sections"]);
+    let o = text(&p.run(&["brief", "PI-DM-010", "gate"]));
+    assert!(o.contains("`gate` is no step of an agent"), "{o}");
+    assert_eq!(before, (p.git(&["rev-parse", "HEAD"]), p.item("PI-DM-010")), "nothing was changed");
+    assert_eq!(p.calls("author"), 0, "nothing ran");
+    // What the agent then gets is the same, but for the ids that are set aside only when it starts.
+    p.script("author", "cp .hobsmith/brief.md $FAKE/got; req \"$(first)\" \"do a thing for $item\"; finish");
+    p.run(&["drive"]);
+    let got = std::fs::read_to_string(p.path("fake/got")).unwrap();
+    let (shown, got): (Vec<&str>, Vec<&str>) = (b["brief"].as_str().unwrap().lines().collect(), got.lines().collect());
+    assert_eq!(shown.len(), got.len());
+    for (s, g) in shown.iter().zip(&got) {
+        assert!(s == g || s.contains("(set aside when the item starts)"), "shown: {s}\ngiven: {g}");
+    }
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

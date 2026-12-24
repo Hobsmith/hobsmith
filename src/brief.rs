@@ -1,6 +1,7 @@
 //! Building a brief from a template (ADR-SMT-016): `{{name}}` placeholders filled from values
 //! Hobsmith computes. A placeholder with no value is an error, never left in the brief.
 
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
@@ -55,11 +56,11 @@ pub fn uses(text: &str) -> Result<(Vec<crate::workflow::Selector>, Vec<String>)>
 }
 
 /// Render with the walk's facts: sections first, then placeholders.
-pub fn render_with(template: &str, values: &BTreeMap<&str, String>, facts: Option<&serde_json::Value>) -> Result<String> {
+pub fn render_with<K: Borrow<str> + Ord>(template: &str, values: &BTreeMap<K, String>, facts: Option<&serde_json::Value>) -> Result<String> {
     render(&sections(template, facts)?, values)
 }
 
-pub fn render(template: &str, values: &BTreeMap<&str, String>) -> Result<String> {
+pub fn render<K: Borrow<str> + Ord>(template: &str, values: &BTreeMap<K, String>) -> Result<String> {
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     let mut missing = Vec::new();

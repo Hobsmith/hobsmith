@@ -14,6 +14,8 @@ description: How a module of the stack is laid out, built and tested   # one lin
 for:                              # when Hobsmith gives it; any one match is enough
   kinds: [code]                   # steps of these kinds; "*" means every kind
   roles: []                       # steps whose node has one of these roles, and answers of these roles
+  authors: []                     # as `roles`, for those who write with it: they do not get `## Judge by`
+  judges: []                      # as `roles`, for those who judge by it: they do not get `## Steps`
   paths: ["stack/modules/**"]     # items whose write scope meets these paths
 when:                             # optional: facts of the walk that must also match
   verdict: revise
@@ -30,7 +32,7 @@ sources: [ADR-TL-005, ADR-TL-006] # model elements it condenses
 
 - The body says **how**, not what. Decisions stay in the model; the skill condenses them into steps
   and points to them by id. Where a skill and the model disagree, the model wins.
-- The sections are a convention. `## Lessons` is where Hobsmith appends.
+- The sections are a convention, but for `## Judge by` (see below). `## Lessons` is where Hobsmith appends.
 - A skill body may hold `{{#when ...}}` sections (see the `content` topic). Placeholders such as
   `{{model}}` are **not** filled in inside a skill: write the words.
 
@@ -43,6 +45,21 @@ sources: [ADR-TL-005, ADR-TL-006] # model elements it condenses
   is listed by name and description and copied to `.hobsmith/skills/` in the workspace for the agent to read.
   A template with no `{{skills}}` never shows its skills; `hobsmith check` warns.
 - The brief's recorded version covers the skills given, and the journal records their names.
+
+## One skill, two readers
+
+What an author does and what a reviewer looks for are often one rule in two forms. Written into two skills, one of them is forgotten, and the
+author is sent back for something nobody had told it. So a skill may have both:
+
+```markdown
+## What a page must have       <- any other heading: both get it
+## Steps                      <- only who writes
+## Judge by                   <- only who judges
+```
+
+Put the rule itself under a heading of its own, so that the author knows by what its work is judged. A step that changes files writes; one with
+`changes = false`, and every review, judges; `authors` and `judges` in the head overrule that for a role. In a skill without `## Judge by`
+everybody gets everything. `hobsmith brief <item> <step>` shows what a step gets.
 
 ## Lessons
 

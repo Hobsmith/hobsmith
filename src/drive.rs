@@ -177,7 +177,7 @@ pub(crate) fn skills_for(cfg: &Config, profile: &Profile, step: crate::skills::S
     let chosen: Vec<crate::skills::Skill> = crate::skills::choose(&all, &step, named)
         .into_iter()
         .map(|sk| {
-            let mut sk = sk.clone();
+            let mut sk = sk.read_by(&step);
             sk.body = brief::sections(&sk.body, step.facts).with_context(|| format!("skill `{}`", sk.name))?;
             sk.text = brief::sections(&sk.text, step.facts).with_context(|| format!("skill `{}`", sk.name))?;
             Ok(sk)
@@ -387,7 +387,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                     values.insert("existing", existing_text.clone());
                     values.insert("attempt_time", author_time(cfg));
                     values.insert("sizes", sizes_text(journal, &mut client)?);
-                    let given = skills_for(cfg, pprofile, crate::skills::Step { kind: &kind_name, role: if scout.is_some() { who } else { node.role.as_deref().unwrap_or(who) }, ..Default::default() }, &[], progress)?;
+                    let given = skills_for(cfg, pprofile, crate::skills::Step { kind: &kind_name, role: if scout.is_some() { who } else { node.role.as_deref().unwrap_or(who) }, judges: Some(false), ..Default::default() }, &[], progress)?;
                     values.insert("skills", given.text.clone());
                     given.write_to(&ws.dir)?;
                     let text = brief::render(&template, &values)?;
@@ -508,7 +508,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                         facts: None,
                         outputs: BTreeMap::new(),
                         added: String::new(),
-                        skills: skills_for(cfg, cfg.profiles.profile.get(&review.profile).with_context(|| format!("no profile `{}`", review.profile))?, crate::skills::Step { kind: &kind_name, role: &review.role, ..Default::default() }, &[], progress)?,
+                        skills: skills_for(cfg, cfg.profiles.profile.get(&review.profile).with_context(|| format!("no profile `{}`", review.profile))?, crate::skills::Step { kind: &kind_name, role: &review.role, judges: Some(true), ..Default::default() }, &[], progress)?,
                         lessons: "none".into(),
                     };
                     let r = run_review(cfg, journal, &review, &subject, &refs, &ref_dirs, progress)?;
@@ -904,7 +904,7 @@ pub fn read_review(v: &Value) -> Option<ReviewOutcome> {
 const FINDINGS_FILE: &str = ".hobsmith/findings.jsonl";
 
 /// What a reviewer is told of that file.
-const FINDINGS_RULE: &str = "\n\n## Write findings down as you go\n\nAppend each finding to `.hobsmith/findings.jsonl` as soon as you are sure of it, as one line of JSON in the form of `findings` in \
+pub(crate) const FINDINGS_RULE: &str = "\n\n## Write findings down as you go\n\nAppend each finding to `.hobsmith/findings.jsonl` as soon as you are sure of it, as one line of JSON in the form of `findings` in \
     your verdict: {\"severity\": \"...\", \"where\": \"...\", \"what\": \"...\", \"because\": \"...\", \"check\": \"...\"}. If one turns out to be wrong, append {\"withdrawn\": \"<its where>\", \"why\": \"...\"}. \
     Your verdict repeats every finding of that file that you did not withdraw, with the same `where`; Hobsmith adds one that is missing.\n";
 
@@ -977,6 +977,33 @@ pub struct ReviewSubject<'a> {
     pub lessons: String,
 }
 
+/// What a judge's brief is filled with.
+pub(crate) fn review_values(cfg: &Config, review: &crate::config::Review, s: &ReviewSubject, refs: &str, diffstat: String, evidence: &str) -> BTreeMap<String, String> {
+    let mut values: BTreeMap<String, String> = BTreeMap::new();
+    values.insert("role".into(), review.role.clone());
+    values.insert("item_id".into(), s.item.into());
+    values.insert("item_name".into(), s.item_name.into());
+    values.insert("item_body".into(), s.item_body.into());
+    values.insert("model".into(), cfg.project.product.model.clone());
+    values.insert("references".into(), refs.into());
+    values.insert("skills".into(), s.skills.text.clone());
+    values.insert("lessons".into(), s.lessons.clone());
+    values.insert("base".into(), s.base.into());
+    values.insert("commit".into(), s.commit.into());
+    values.insert("diffstat".into(), if diffstat.is_empty() { "(no files changed)".into() } else { diffstat });
+    values.insert("diff_path".into(), format!("{HOBSMITH_DIR}/diff.patch"));
+    values.insert("author_report".into(), s.author_report.clone());
+    values.insert("checks".into(), s.gate.clone());
+    values.insert("review_checks".into(), evidence.to_string());
+    values.insert("earlier".into(), if s.earlier.is_empty() { "none".into() } else { s.earlier.clone() });
+    values.insert("result_path".into(), REVIEW_FILE.into());
+    values.insert("verdicts".into(), if review.verdicts.is_empty() { REVIEW_VERDICTS.join(", ") } else { format!("{}, owner", review.verdicts.join(", ")) });
+    for (k, v) in &s.outputs {
+        values.insert(format!("out.{k}"), v.clone());
+    }
+    values
+}
+
 /// Run a kind's review step on a clean checkout of the subject's commit (ADR-SMT-025): the
 /// review checks first, in scratch clones, then a fresh read-only session of the reviewer's
 /// profile. A review that changes files or gives no readable verdict is tried once more, then
@@ -1009,30 +1036,8 @@ pub fn run_review(cfg: &Config, journal: &Journal, review: &crate::config::Revie
         for (name, content) in &s.files {
             std::fs::write(ws.dir.join(HOBSMITH_DIR).join(name), content)?;
         }
-        let mut values: BTreeMap<&str, String> = BTreeMap::new();
-        values.insert("role", review.role.clone());
-        values.insert("item_id", s.item.into());
-        values.insert("item_name", s.item_name.into());
-        values.insert("item_body", s.item_body.into());
-        values.insert("model", cfg.project.product.model.clone());
-        values.insert("references", refs.into());
-        values.insert("skills", s.skills.text.clone());
-        values.insert("lessons", s.lessons.clone());
+        let values = review_values(cfg, review, s, refs, diffstat, &evidence);
         s.skills.write_to(&ws.dir)?;
-        values.insert("base", s.base.into());
-        values.insert("commit", s.commit.into());
-        values.insert("diffstat", if diffstat.is_empty() { "(no files changed)".into() } else { diffstat });
-        values.insert("diff_path", format!("{HOBSMITH_DIR}/diff.patch"));
-        values.insert("author_report", s.author_report.clone());
-        values.insert("checks", s.gate.clone());
-        values.insert("review_checks", evidence.clone());
-        values.insert("earlier", if s.earlier.is_empty() { "none".into() } else { s.earlier.clone() });
-        values.insert("result_path", REVIEW_FILE.into());
-        values.insert("verdicts", if review.verdicts.is_empty() { REVIEW_VERDICTS.join(", ") } else { format!("{}, owner", review.verdicts.join(", ")) });
-        let out_values: Vec<(String, String)> = s.outputs.iter().map(|(k, v)| (format!("out.{k}"), v.clone())).collect();
-        for (k, v) in &out_values {
-            values.insert(k.as_str(), v.clone());
-        }
         let mut text = brief::render_with(&template, &values, s.facts.as_ref())? + &s.added;
         if reviews {
             text.push_str(FINDINGS_RULE);

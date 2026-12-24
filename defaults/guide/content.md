@@ -38,6 +38,14 @@ never left in the text. Placeholders (not every one exists in every step):
 
 The same inputs give the same bytes, and the brief's hash is recorded with each attempt.
 
+## See a brief before it runs
+
+`hobsmith brief <item>` prints the brief of the item's next agent; `hobsmith brief <item> <step>` that of another step, as if the walk
+came to it now. Above it stand the reasons: the variant, each conditional section, each skill with why it is there, was only named, or
+was left out, and the size. Nothing runs and nothing is changed. What is known only at run time (new ids, the output of review
+checks, a result that is not there yet) stands in it as a remark. `--json` gives the same for a program. Use it after each change of
+a template or a skill. The brief of a planning step cannot be shown.
+
 ## The result files an agent writes
 
 An author finishes by writing `{{result_path}}` (`.hobsmith/result.json`):

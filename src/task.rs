@@ -522,7 +522,7 @@ fn agent(cfg: &Config, local: &Local, journal: &Journal, t: &Task, f: &Frame, no
         facts: Some(facts.clone()),
         outputs: s.outputs.clone(),
         added: String::new(),
-        skills: skills_for(cfg, profile, crate::skills::Step { kind: "task", role: &review.role, facts: Some(&facts), ..Default::default() }, &[], say)?,
+        skills: skills_for(cfg, profile, crate::skills::Step { kind: "task", role: &review.role, facts: Some(&facts), judges: Some(true), ..Default::default() }, &[], say)?,
         lessons: "none".into(),
     };
     let _mark = crate::lock::mark_run(&label, &review.profile);

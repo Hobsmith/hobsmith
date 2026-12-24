@@ -336,7 +336,7 @@ pub fn run(cfg: &Config, local: &Local, journal: &Journal, say: &mut dyn FnMut(&
                 facts: None,
                 outputs: Default::default(),
                 added: String::new(),
-                skills: skills_for(cfg, profile, crate::skills::Step { kind: &kind, role: &review.role, ..Default::default() }, &[], say)?,
+                skills: skills_for(cfg, profile, crate::skills::Step { kind: &kind, role: &review.role, judges: Some(true), ..Default::default() }, &[], say)?,
                 lessons: "none".into(),
             };
             let _mark = crate::lock::mark_run(&label, &review.profile);

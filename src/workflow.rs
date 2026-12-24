@@ -200,6 +200,18 @@ pub fn parse_section(text: &str) -> Result<Selector, String> {
     Ok(sel)
 }
 
+/// A selector in words, as in `visit >=3 and verdict revise`.
+pub fn words(s: &Selector) -> String {
+    let word = |v: &toml::Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    s.iter()
+        .map(|(k, v)| match v {
+            toml::Value::Array(l) => format!("`{k}` is {}", l.iter().map(word).collect::<Vec<_>>().join(" or ")),
+            v => format!("`{k}` is {}", word(v)),
+        })
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
 fn spread(item: &str, node: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in item.bytes().chain(b"/".iter().copied()).chain(node.bytes()) {
