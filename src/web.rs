@@ -288,13 +288,13 @@ fn decide(cfg: &Config, by: &str, body: &[u8]) -> Result<control::Reply> {
             let id = v["deed"].as_i64().context("which action?")?;
             return ok(&crate::plugin::answer(cfg, id, v["do"] == "allow", by, v["text"].as_str().unwrap_or_default().trim())?);
         }
-        Some("answer" | "accept" | "send-back" | "priority") => {}
+        Some("answer" | "accept" | "send-back" | "priority" | "note") => {}
         other => bail!("`{}` is not something this page may ask for", other.unwrap_or_default()),
     }
     // Who decides is not for the page to say.
     v["by"] = json!(by);
     let d: Decision = serde_json::from_value(v).context("this decision is not whole")?;
-    if let Decision::Answer { text, .. } | Decision::SendBack { text, .. } = &d
+    if let Decision::Answer { text, .. } | Decision::SendBack { text, .. } | Decision::Note { text, .. } = &d
         && text.trim().is_empty()
     {
         bail!("say something first");

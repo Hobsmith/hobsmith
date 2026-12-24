@@ -1585,6 +1585,12 @@ fn is_shared(p: &str, shared: &globset::GlobSet) -> bool {
     }
 }
 
+/// What of the paths an item asks for its kind may certainly not write: the attempt would be refused.
+pub fn never_written(kind: &crate::config::Kind, writes: &[String]) -> Vec<String> {
+    let Ok(protected) = globset_of(&kind.protected) else { return vec![] };
+    writes.iter().filter(|w| is_shared(w, &protected) || !scopes_overlap(std::slice::from_ref(w), &kind.writable)).cloned().collect()
+}
+
 /// Whether two write scopes may touch the same file. Judged on the directories before the first
 /// wildcard, so it may say yes when the patterns could in fact never meet; never the other way.
 pub fn scopes_overlap(a: &[String], b: &[String]) -> bool {
@@ -2048,6 +2054,14 @@ mod scope_tests {
         assert_eq!(literal_prefix("stack/foo*.c"), "stack");
         assert_eq!(literal_prefix("**/x"), "");
         assert_eq!(literal_prefix("stack/CMakeLists.txt"), "stack/CMakeLists.txt");
+    }
+
+    #[test]
+    fn what_a_kind_may_never_write_is_known_before() {
+        let kind: crate::config::Kind = toml::from_str("description = \"a page\"\nwritable = [\"site/**\", \"facts/**\", \"design/system.md\"]\nprotected = [\"site/private/**\", \"model/**\"]\n").unwrap();
+        let v = |p: &[&str]| p.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(never_written(&kind, &v(&["site/content/a.md", "facts/**", "design/system.md", "site/**"])), v(&[]));
+        assert_eq!(never_written(&kind, &v(&["material/**", "site/private/x.md", "model/Plan/**", "site/b.md"])), v(&["material/**", "site/private/x.md", "model/Plan/**"]));
     }
 
     #[test]

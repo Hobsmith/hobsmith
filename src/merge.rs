@@ -129,8 +129,11 @@ fn merge_in(dir: &Path, model: &str, branch: &str, commit: &str) -> Result<()> {
 /// Merge a result into the product's branch as it is, without a check. The merge goes ahead when git
 /// merges cleanly, and is undone on a conflict (a `MergeConflict`). The caller holds the checkout.
 pub fn merge_into_product(root: &Path, model: &str, branch: &str) -> Result<()> {
-    if !git(root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
-        bail!("the product's checkout has uncommitted changes");
+    let open = git(root, &["status", "--porcelain", "--untracked-files=no"])?;
+    if !open.is_empty() {
+        let files: Vec<&str> = open.lines().filter_map(|l| l.trim_start().split_once(' ')).map(|(_, f)| f.trim()).collect();
+        let more = files.len().saturating_sub(5);
+        bail!("the product's checkout has uncommitted changes: {}{}; commit them or put them aside", files[..files.len() - more].join(", "), if more > 0 { format!(" and {more} more") } else { String::new() });
     }
     if let Err(e) = merge_in(root, model, branch, branch) {
         let files = conflicts(root)?;

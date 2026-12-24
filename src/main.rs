@@ -240,6 +240,15 @@ enum Cmd {
         #[arg(long)]
         by: Option<String>,
     },
+    /// Add a note to a work item, also while it is worked on: its author goes on from the result with it after the current step, and the
+    /// reviewers judge by it.
+    Note {
+        item: String,
+        /// What is to be done besides, or otherwise.
+        text: String,
+        #[arg(long)]
+        by: Option<String>,
+    },
     /// Serve a page on this machine to follow the work, answer questions and decide on results
     /// (ADR-SMT-040). Prints its address, which holds a token.
     Web {
@@ -720,6 +729,7 @@ fn run(cli: &Cli) -> Result<i32> {
         }
         Cmd::Accept { item, by } => decide_now(cli, &here, by, |by| control::Decision::Accept { item: item.clone(), by }),
         Cmd::Priority { item, priority, by } => decide_now(cli, &here, by, |by| control::Decision::Priority { item: item.clone(), priority: *priority, by }),
+        Cmd::Note { item, text, by } => decide_now(cli, &here, by, |by| control::Decision::Note { item: item.clone(), text: text.clone(), by }),
         Cmd::SendBack { item, notes, by } => decide_now(cli, &here, by, |by| control::Decision::SendBack { item: item.clone(), text: notes.clone(), by }),
         Cmd::Pause | Cmd::Resume | Cmd::Stop { .. } => {
             control::refuse_agents()?;

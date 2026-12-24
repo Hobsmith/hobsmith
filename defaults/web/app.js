@@ -563,7 +563,11 @@ function running(r) {
   c.append(el("h3", "", r.name || r.item), el("p", "id", r.item + " · " + (r.node || "starting") + " · " + r.minutes + " min"));
   if (r.last) c.append(el("p", "note two", [r.last.tool, r.last.target || r.last.summary].filter(Boolean).join(" ")));
   if (r.flow) { const box = el("div", "flow"); c.append(box); putFlow(box, r.flow); }
-  c.append(el("div", "actions", null, button("Technical view", "", () => technical(r.item, r.name)), button("Watch the agent", "", () => watch(r.item, r.name))));
+  const key = r.item + "/note", box = el("div");
+  const t = typed(key, "What is to be done besides, or otherwise?");
+  box.append(t, el("div", "actions", null, button("Add the note", "main", () => (t.value.trim() ? decide({ do: "note", item: r.item, text: t.value }, c, key) : t.focus()))));
+  box.hidden = !drafts[key];
+  c.append(box, el("div", "actions", null, button("Technical view", "", () => technical(r.item, r.name)), button("Watch the agent", "", () => watch(r.item, r.name)), button("Add a note", "", () => { box.hidden = !box.hidden; if (!box.hidden) t.focus(); })));
   return c;
 }
 

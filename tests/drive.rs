@@ -1753,3 +1753,54 @@ fn an_item_that_recurs_is_done_for_this_time_and_comes_back() {
     let t = p.item("PI-DM-010");
     assert!(t.contains("status: todo") && t.contains("Nothing had to be changed. did it") && t.matches("outcome: done").count() == 3, "{t}");
 }
+
+#[test]
+fn a_note_reaches_an_item_that_is_worked_on() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    // Each session keeps the brief that it got; the first review waits until the note is there.
+    p.script("author", r#"cp .hobsmith/brief.md "$FAKE/author-$N.md"; req "$(first)" "do a thing, version $N"; finish"#);
+    p.script("reviewer", r#"cp .hobsmith/brief.md "$FAKE/reviewer-$N.md"; if [ $N = 1 ]; then touch "$FAKE/reviewing"; while [ ! -f "$FAKE/go" ]; do sleep .1; done; fi; judge pass"#);
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the first review", || p.path("fake/reviewing").exists());
+    let o = text(&p.run(&["note", "PI-DM-010", "It shall be blue.", "--by", "ann"]));
+    assert!(o.contains("its author gets it after the current step"), "{o}");
+    assert!(p.item("PI-DM-010").contains("**Note of ann, ") && p.item("PI-DM-010").contains("It shall be blue."));
+    assert!(p.git(&["log", "--format=%s"]).contains("PI-DM-010: a note of ann"));
+    std::fs::write(p.path("fake/go"), "").unwrap();
+    p.wait("the end", || p.log().contains("PI-DM-010: done"));
+    assert!(p.log().contains("its text was changed; before `land` it goes back to `author` with it"), "{}", p.log());
+    let brief = |f: &str| std::fs::read_to_string(p.path("fake").join(f)).unwrap();
+    assert!(!brief("author-1.md").contains("blue") && brief("author-2.md").contains("The owner changed the item's text while it was worked on.") && brief("author-2.md").matches("It shall be blue.").count() >= 2, "{}", brief("author-2.md"));
+    assert!(brief("reviewer-2.md").contains("It shall be blue."), "the reviewer judges by it");
+    assert_eq!((p.calls("author"), p.calls("reviewer")), (2, 2), "{}", p.log());
+    assert!(p.requirements().contains("version 2") && !p.requirements().contains("version 1"));
+    // Nothing is noted on what is done, and nothing on what is not there.
+    let o = p.run(&["note", "PI-DM-010", "And round."]);
+    assert!(!o.status.success() && text(&o).contains("is done"), "{}", text(&o));
+}
+
+#[test]
+fn an_edit_of_the_text_counts_when_it_is_committed() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    p.script("author", r#"cp .hobsmith/brief.md "$FAKE/author-$N.md"; if [ $N = 1 ]; then touch "$FAKE/writing"; while [ ! -f "$FAKE/go" ]; do sleep .1; done; fi; req "$(first)" "do a thing, version $N"; finish"#);
+    p.script("reviewer", r#"if [ $N = 1 ]; then touch "$FAKE/reviewing"; while [ ! -f "$FAKE/go-2" ]; do sleep .1; done; fi; judge pass"#);
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the author", || p.path("fake/writing").exists());
+    let f = p.root().join("model/Plan/PI-DM-010.md");
+    std::fs::write(&f, std::fs::read_to_string(&f).unwrap() + "\nHalf a sen").unwrap();
+    std::fs::write(p.path("fake/go"), "").unwrap();
+    p.wait("the review", || p.path("fake/reviewing").exists());
+    assert!(!p.log().contains("its text was changed"), "it is not committed: {}", p.log());
+    std::fs::write(&f, std::fs::read_to_string(&f).unwrap() + "tence, whole now.\n").unwrap();
+    p.git(&["commit", "-qm", "say more", "--", "model/Plan/PI-DM-010.md"]);
+    std::fs::write(p.path("fake/go-2"), "").unwrap();
+    p.wait("the end", || p.log().contains("PI-DM-010: done"));
+    assert!(std::fs::read_to_string(p.path("fake/author-2.md")).unwrap().contains("Half a sentence, whole now."), "{}", p.log());
+    assert_eq!(p.calls("author"), 2, "{}", p.log());
+}

@@ -707,6 +707,15 @@ impl Config {
     /// What is allowed but probably unwise: a review by the same model as the author's.
     pub fn warnings(&self) -> Vec<Problem> {
         let mut out = Vec::new();
+        for e in crate::gaps::elements(&self.model_dir()).iter().filter(|e| e.front["status"] != "done") {
+            let Some(mark) = e.front["metadata"].as_array().into_iter().flatten().find(|m| m["type"] == "Hobsmith::WorkItem") else { continue };
+            let writes: Vec<String> = mark["writes"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(str::to_string)).collect();
+            let Some((name, kind)) = mark["kind"].as_str().and_then(|k| self.kinds.kind.get_key_value(k)) else { continue };
+            let never = crate::drive::never_written(kind, &writes);
+            if !never.is_empty() {
+                out.push(Problem { file: e.id.clone(), message: format!("asks to write {}, which its kind `{name}` may not: an attempt that does is refused; change `writes`, or `writable` in kinds.toml", never.join(", ")) });
+            }
+        }
         // The steps that judge with the author's model: one line for each model, however many they are.
         let mut same: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for item in crate::priority::misplaced(&crate::gaps::elements(&self.model_dir())) {

@@ -162,6 +162,10 @@ pub fn run_item(cfg: &Config, local: &Local, journal: &Journal, item: &str, prog
         .join(", ");
     let (refs, ref_dirs) = references(cfg, local);
     let scope = item_paths(cfg, &mut client, item, &kind_name)?;
+    let never = crate::drive::never_written(kind, &scope);
+    if !never.is_empty() {
+        progress(&format!("{item}: warning: it asks to write {}, which its kind `{kind_name}` may not; `hobsmith check` says more", never.join(", ")));
+    }
     let started = std::time::Instant::now();
     journal.event("item_start", Some(item), json!({"kind": kind_name, "base": walk.base, "graph_start": graph.start, "resumed_at": was_resumed.then(|| walk.node.clone())}));
     let mut run = Run {
@@ -338,6 +342,7 @@ impl Run<'_> {
                 self.say(&format!("makes way for an urgent item before `{}`; it goes on from there later", self.walk.node));
                 return Ok(self.summary("paused", "made way for an urgent item"));
             }
+            self.take_up_text()?;
             let name = self.walk.node.clone();
             crate::lock::mark_node(&self.item, &name);
             let number = {
@@ -363,7 +368,12 @@ impl Run<'_> {
             let started = std::time::Instant::now();
             let (verdict, reason) = match self.visit(&visit, sort)? {
                 Step::Verdict(v, r) => (v, r),
-                Step::End(out) => return Ok(out),
+                Step::End(out) => {
+                    if out.outcome == "passed" && self.new_text()?.is_some() {
+                        self.say("its text was changed while its result was being merged: that is not in the result; make it an item of its own");
+                    }
+                    return Ok(out);
+                }
             };
             if let Some(id) = self.content.take() {
                 self.journal.content_verdict(id, &verdict)?;
@@ -382,6 +392,41 @@ impl Run<'_> {
             self.walk.resumed = 0;
         }
         bail!("the walk of {} took 500 steps; the workflow has a loop that its limits do not end", self.item)
+    }
+
+    /// The item's text as it is committed now, when it is another than the one that is worked on. An edit
+    /// that is not committed yet may be half written, and does not count.
+    fn new_text(&mut self) -> Result<Option<String>> {
+        let _checkout = checkout(&mut self.client)?;
+        let e = self.client.call("get_element", json!({"ref": self.item, "detail": true}))?;
+        let text = crate::acceptance::item_text(&e);
+        if text == self.body || text.is_empty() || !e["file"].as_str().is_some_and(|f| git(&self.root, &["status", "--porcelain", "--", f]).is_ok_and(|s| s.is_empty())) {
+            return Ok(None);
+        }
+        Ok(Some(text))
+    }
+
+    /// When the owner has changed the item's text, or added a note to it (PI-SMT-105), its author goes on
+    /// from the result with the new text, wherever the walk is: what is judged is what is asked for now.
+    fn take_up_text(&mut self) -> Result<()> {
+        let Some(text) = self.new_text()? else { return Ok(()) };
+        let old = std::mem::replace(&mut self.body, text.clone());
+        self.walk.body = text;
+        let added: Vec<&str> = self.body.lines().filter(|l| !l.trim().is_empty() && !old.lines().any(|o| o == *l)).collect();
+        let told = format!("The owner changed the item's text while it was worked on. New in it:\n\n{}\n\nThis comes first.", added.join("\n"));
+        self.journal.event("item_text", Some(&self.item), json!({"before": self.walk.node, "added": added}));
+        if self.walk.current.is_none() {
+            self.walk.digest.push_str(&format!("\n{told}\n"));
+            self.save();
+            self.say("its text was changed; it goes on with the new one");
+            return Ok(());
+        }
+        let start = self.graph.lead_name().context("the workflow has no agent")?.to_string();
+        self.say(&format!("its text was changed; before `{}` it goes back to `{start}` with it", self.walk.node));
+        self.walk.restart(&start, &told);
+        self.catch_up()?;
+        self.save();
+        Ok(())
     }
 
     /// Where a verdict leads. Two verdicts Hobsmith gives have a way on without an edge: an author

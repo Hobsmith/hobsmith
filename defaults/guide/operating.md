@@ -13,6 +13,7 @@ machine-readable output.
 | `hobsmith drive --stay` | the same, but it does not end: when nothing can start it waits for a decision or a change, then goes on |
 | `hobsmith answer <item>#<q> "<text>"` | answer a question for the owner |
 | `hobsmith accept <item>` | merge a result that waits on its branch, and mark the item done |
+| `hobsmith note <item> "<text>"` | add to an item's text, also while it is worked on: its author goes on from the result with it |
 | `hobsmith send-back <item> "<notes>"` | give a waiting result back to its author with your notes |
 | `hobsmith priority <item> <level>` | `low`, `medium`, `high`, or `urgent` (a running item makes way after its current step) |
 | `hobsmith web` | a page in the browser to follow the work and the agents, answer, accept, send back, set priorities and pause. The hob at its top asks when something needs you, works, winks when an item has passed, and sleeps |
@@ -47,6 +48,15 @@ that was running, and keeps the files the agent had written. An item that stoppe
 used up, a question to the owner) goes on from its last result once the reason is dealt with. `hobsmith status`
 lists such results as `kept`. If the item's text was changed meanwhile, the author starts from its result with
 the new text. A planning round is not saved: it starts again.
+
+## One more thing
+
+`hobsmith note PI-XX-003 "The limit must be 8, not 16"` writes the note into the item's text, with who gave it and when, and commits it. When the
+item is under way, its current step ends first; then the author goes on from the result so far with the note, and the checks and reviews follow
+anew. The reviewers read the item's text, so they judge by the note too. The page has it at every running item ("Add a note").
+
+An edit of the item's file does the same as soon as it is committed. A result that waits for you is given back with `send-back` instead, and
+what is done gets an item of its own.
 
 ## Work that comes back
 

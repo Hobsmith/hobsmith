@@ -32,6 +32,8 @@ pub enum Decision {
     Priority { item: String, priority: Priority, by: String },
     /// Give a held result back to its author with notes.
     SendBack { item: String, text: String, by: String },
+    /// Add a note to an item's text; a run that is under way takes it up after its current step.
+    Note { item: String, text: String, by: String },
 }
 
 /// What the driving process was told to do with its runs.
@@ -162,6 +164,7 @@ pub fn apply(cfg: &Config, journal: &Journal, d: &Decision) -> Result<String> {
         Decision::Accept { item, by } => (item, accept(cfg, journal, &mut client, item, by)?),
         Decision::Priority { item, priority, by } => (item, prioritise(cfg, &mut client, item, *priority, by)?),
         Decision::SendBack { item, text, by } => (item, send_back(cfg, &mut client, item, text, by)?),
+        Decision::Note { item, text, by } => (item, note(cfg, &mut client, item, text, by)?),
     };
     journal.event("decision", Some(item), json!({"decision": d, "result": done}));
     Ok(done)
@@ -228,6 +231,28 @@ fn answer_reviewer(cfg: &Config, client: &mut ModelClient, item: &str, text: &st
         commit_model_files(&cfg.root, client, item, &[], &format!("{item}: {} answered by {by}'s decision on its result", open.join(", ")))?;
     }
     Ok(())
+}
+
+/// The note goes into the item's text, with who gave it and when: the reviewers judge by that text, so they
+/// know what was asked for later as well.
+fn note(cfg: &Config, client: &mut ModelClient, item: &str, text: &str, by: &str) -> Result<String> {
+    let _checkout = checkout(client)?;
+    let e = client.call("get_element", json!({"ref": item, "detail": true}))?;
+    if e["type"] != "PlanningItem" {
+        bail!("{item} is no work item");
+    }
+    if e["status"] == "done" {
+        bail!("{item} is done; what is still to be changed is an item of its own");
+    }
+    let running = crate::lock::running(item);
+    if !running && review_pending(&cfg.root, item).is_some() {
+        bail!("{item} has a result that waits for you; `hobsmith send-back {item}` gives it back with your notes");
+    }
+    let doc = format!("{}\n\n**Note of {by}, {}:** {}\n", e["doc"].as_str().unwrap_or_default().trim_end(), crate::events::today(), text.trim());
+    client.apply_checked(&[Op { op: "update".into(), r#type: None, parent: None, r#ref: Some(item.into()), fields: json!({}), doc: Some(doc) }])?;
+    client.reload()?;
+    commit_model_files(&cfg.root, client, item, &[], &format!("{item}: a note of {by}"))?;
+    Ok(format!("the note is in the text of {item}; {}", if running { "its author gets it after the current step" } else { "it counts when the item runs" }))
 }
 
 fn prioritise(cfg: &Config, client: &mut ModelClient, item: &str, priority: Priority, by: &str) -> Result<String> {
