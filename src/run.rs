@@ -183,6 +183,11 @@ pub fn run_item(cfg: &Config, local: &Local, journal: &Journal, item: &str, prog
     run.finish(result, started)
 }
 
+/// Whose session it is. A profile that was given another agent or model meanwhile cannot go on with it.
+fn session_of(name: &str, p: &crate::config::Profile) -> String {
+    format!("{name} {} {}", p.ecosystem, p.model_word())
+}
+
 /// The judge that a visit asks for.
 fn review_of(v: &Visit) -> Result<crate::config::Review> {
     Ok(crate::config::Review {
@@ -614,7 +619,7 @@ impl Run<'_> {
             }
             if crate::lock::makes_way(&self.item) {
                 self.say(&format!("makes way before `{}`; it goes on from there later", self.walk.node));
-                return Ok(self.summary("paused", "made way for something more pressing"));
+                return Ok(self.summary("paused", "made way after its step"));
             }
             self.take_up_text()?;
             let name = self.walk.node.clone();
@@ -889,7 +894,7 @@ impl Run<'_> {
             req.hand_over_at = profile.hand_over_for(&self.item).filter(|_| keeps);
             // The workspace is at the same place, as that session left it.
             if let Some((p, s, message)) = self.walk.session.take()
-                && p == profile_name
+                && p == session_of(&profile_name, profile)
                 && keeps
             {
                 self.say("goes on with the session of its last attempt");
@@ -952,7 +957,7 @@ impl Run<'_> {
                          Do not begin the search again: write the files now, the first one in your next step. Your brief is in {HOBSMITH_DIR}/brief.md, and the result file is still {RESULT_FILE}.",
                         profile.attempt_time
                     );
-                    self.walk.session = out.session.clone().map(|s| (profile_name.clone(), s, message));
+                    self.walk.session = out.session.clone().map(|s| (session_of(&profile_name, profile), s, message));
                 }
                 self.say(&format!("attempt {} ended without changing anything or writing its result file ({})", attempt.number, out.detail));
                 self.walk.digest = format!(
@@ -1046,7 +1051,7 @@ impl Run<'_> {
                     crate::acceptance::brief(&criteria),
                     crate::complete::brief(&self.makes)
                 );
-                self.walk.session = out.session.clone().map(|s| (profile_name.clone(), s, message));
+                self.walk.session = out.session.clone().map(|s| (session_of(&profile_name, profile), s, message));
                 self.walk.digest = format!("\nYour previous attempt could not be judged:\n{list}\nYour files are as you left them: do what is missing, and write the result file again, whole.\n");
                 self.walk.add_findings();
                 return verdict("incomplete", missing.join("; "));

@@ -164,7 +164,7 @@ delegated in `[owner]`.
   records, checks, reviews, alarms, id reservations. Read it with `sqlite3`; never edit it.
 - `events.jsonl`: every event of the product in order, one JSON object per line (`v`, `seq`, `at`,
   `run`, `item`, `kind`, `type`, ...). Old files are rotated and gzipped (`events.jsonl.N.gz`).
-  Event types: `work_start` (with the versions of Hobsmith, Syscribe and git), `drive_start`, `drive_idle`, `drive_end`, `decision`, `gap`, `nudge`, `handover`, `task_node`, `task_end`, `trial`, `results`, `item_start`, `item_end`, `node_enter`, `node_exit`, `limit`,
+  Event types: `work_start` (with the versions of Hobsmith, Syscribe and git), `drive_start`, `drive_settings`, `drive_idle`, `drive_end`, `decision`, `gap`, `nudge`, `handover`, `task_node`, `task_end`, `trial`, `results`, `item_start`, `item_end`, `node_enter`, `node_exit`, `limit`,
   `attempt_start`, `attempt_end`, `agent`, `check`, `review`, `waiting`, `alarm`, `outage`, `outage_end`.
 - `walks/<item>.json`: where an unfinished item is, for its next run; `inbox/`: decisions waiting to be applied;
   `control.json`: a pause or a stop.
@@ -194,3 +194,16 @@ wait.
 
 Never edit the journal, the state folder or a workspace by hand while a drive runs. Avoid committing to the
 product's checkout while a drive runs: decide with the commands above, and `hobsmith pause` for other edits.
+
+## Change the settings while a drive runs
+
+Edit `hobsmith/*.toml` (the workflow graph, profiles, checks, schedules) and save. Nothing has to be restarted:
+
+- Each running item finishes its current step. Then the drive takes the new settings, and the item goes on at its next step with them.
+- What an item has behind it is not repeated: a step put in before the place where it is does not reach it. When its next step
+  is no longer in the graph, it starts over from its result.
+- Settings with a mistake are not used. The drive says what is wrong and goes on with those from before; `hobsmith check` tells you the same.
+- Commit the edit soon: with uncommitted changes in the checkout, results are held and not merged.
+
+A planning round or a task is seen through to its end first, and nothing new starts meanwhile. Templates and skills are read
+each time they are used.

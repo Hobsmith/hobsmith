@@ -781,6 +781,11 @@ impl Config {
         Ok(cfg)
     }
 
+    /// The settings files as they stand on disk, to see whether someone changed them.
+    pub fn text(root: &Path) -> String {
+        ["project.toml", "components.toml", "kinds.toml", "profiles.toml"].iter().map(|f| std::fs::read_to_string(root.join("hobsmith").join(f)).unwrap_or_default() + "\0").collect()
+    }
+
     /// The Syscribe model folder.
     pub fn model_dir(&self) -> PathBuf {
         self.root.join(&self.project.product.model)

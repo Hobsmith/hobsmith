@@ -822,7 +822,7 @@ fn run(cli: &Cli) -> Result<i32> {
                 drive::stay(&|| load_checked(&here), &local, &say)?;
                 return Ok(exit::SUCCESS);
             }
-            let report = drive::drive(&cfg, &local, &say)?;
+            let report = drive::drive(&|| load_checked(&here), &local, &say)?;
             if cli.json {
                 println!("{}", json!({"shape": SHAPE, "drive": report}));
             } else {
@@ -1274,7 +1274,7 @@ fn load_checked(here: &std::path::Path) -> Result<Config> {
     let cfg = Config::load(&root)?;
     let problems = cfg.problems();
     if !problems.is_empty() {
-        anyhow::bail!("the configuration has {} problem(s); run `hobsmith check`", problems.len());
+        anyhow::bail!("the configuration has {} problem(s), the first in {}: {}; run `hobsmith check`", problems.len(), problems[0].file, problems[0].message);
     }
     if std::env::var_os(hobsmith::sandbox::AGENT_ENV).is_none()
         && let Some(aside) = hobsmith::own::claim(&cfg)?

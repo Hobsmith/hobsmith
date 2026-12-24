@@ -107,6 +107,10 @@ if the node has one, else `person`) and `failed` (an agent ended without a reada
 could not run). A verdict a template tells the agent to give must have an edge; `hobsmith check`
 warns when one has none.
 
+## Changing a graph
+
+A graph may be changed while a drive runs; each item goes on with the new one after its current step. See the `operating` topic.
+
 ## Edges with content
 
 An edge may carry fragments to the next node's brief:

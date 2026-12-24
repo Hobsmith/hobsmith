@@ -2316,3 +2316,60 @@ else printf '{"status": "finished", "summary": "looked", "acceptance": [{"id": "
     assert_eq!(p.calls("reviewer"), 1, "there is nothing to review");
     assert!(p.git(&["status", "--porcelain"]).is_empty());
 }
+
+#[test]
+fn a_changed_workflow_is_taken_while_an_item_is_worked_on() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010", "PI-DM-020"]);
+    p.script("author", r#"touch "$FAKE/writing"; while [ ! -f "$FAKE/go" ]; do sleep .1; done; req "$(first)" "do a thing for $item"; finish"#);
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the author", || p.path("fake/writing").exists());
+    let f = p.root().join("hobsmith/kinds.toml");
+    let before = std::fs::read_to_string(&f).unwrap();
+    // One with a mistake in it changes nothing, and is named once.
+    std::fs::write(&f, before.replacen("pass = \"review\"", "pass = \"nowhere\"", 1)).unwrap();
+    p.wait("the refusal", || p.log().contains("the changed settings are not used"));
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(p.log().matches("the changed settings are not used").count(), 1, "{}", p.log());
+    assert!(p.log().contains("nowhere"), "it says what is wrong: {}", p.log());
+    // A new step between the checks and the review.
+    let new = before.replacen("pass = \"review\"", "pass = \"extra\"", 1) + "\n[kind.model-work.workflow.node.extra]\ncommand = \"extra\"\non = { pass = \"review\" }\n";
+    std::fs::write(&f, new).unwrap();
+    let c = p.root().join("hobsmith/components.toml");
+    let t = std::fs::read_to_string(&c).unwrap() + &format!("\n[check.extra]\nrun = \"echo x >> {}\"\nenvironment = \"host\"\n", p.path("fake/extra").display());
+    std::fs::write(&c, t).unwrap();
+    p.git(&["commit", "-qam", "one step more"]);
+    p.wait("the change", || p.log().contains("what runs finishes its current step first"));
+    std::fs::write(p.path("fake/go"), "").unwrap();
+    p.wait("both", || done(&p.root(), "PI-DM-010") && done(&p.root(), "PI-DM-020"));
+    let log = p.log();
+    let at = |s: &str| log.find(s).unwrap_or_else(|| panic!("no `{s}` in {log}"));
+    assert!(at("PI-DM-010: makes way before `gate`") < at("the new ones are used from here on") && at("the new ones are used from here on") < at("PI-DM-010: goes on at `gate`"), "{log}");
+    assert_eq!(std::fs::read_to_string(p.path("fake/extra")).unwrap().lines().count(), 2, "both went through the new step: {log}");
+    assert_eq!((p.calls("author"), p.calls("reviewer")), (2, 2), "nothing was done twice: {log}");
+}
+
+#[test]
+fn a_profile_with_another_model_does_not_go_on_with_the_old_session() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    let profiles = p.root().join("hobsmith/profiles.toml");
+    let t = std::fs::read_to_string(&profiles).unwrap().replace("attempt_time = \"20m\"", "attempt_time = \"8s\"");
+    std::fs::write(&profiles, &t).unwrap();
+    p.git(&["commit", "-qam", "short sessions"]);
+    // The first session is told to begin, and runs out of time all the same; without a change, the next attempt would go on with it.
+    p.script("author", r#"echo "$session" >> "$FAKE/said"
+if [ $N -le 2 ]; then while true; do sleep 0.3; echo '{"type":"step_finish","sessionID":"ses_1","part":{}}'; done; fi
+req "$(first)" "do a thing"; finish"#);
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("the author", || p.path("fake/said").exists());
+    std::fs::write(&profiles, t.replace("fake/model", "fake/other")).unwrap();
+    p.git(&["commit", "-qam", "another model"]);
+    p.wait("the item", || done(&p.root(), "PI-DM-010"));
+    assert!(p.log().contains("the new ones are used from here on") && p.log().contains("(fake/other)"), "{}", p.log());
+    assert_eq!(std::fs::read_to_string(p.path("fake/said")).unwrap(), "new\nses_1\nnew\n", "{}", p.log());
+}

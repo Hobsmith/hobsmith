@@ -1621,6 +1621,9 @@ pub struct DriveReport {
     pub results: Vec<(String, String, String)>,
     /// (item, reason, whose turn) for what is left.
     pub waiting: Vec<(String, String, String)>,
+    /// It ended early because the settings were changed.
+    #[serde(skip)]
+    pub new_settings: bool,
 }
 
 /// The paths an item may write, for deciding what may run beside it: the `writes` of its
@@ -1694,6 +1697,68 @@ struct Memory {
     told_merges: std::collections::BTreeSet<String>,
 }
 
+/// The settings a drive works with, and whether they were changed on disk since (ADR-SMT-034 §3).
+struct Settings<'a> {
+    load: &'a dyn Fn() -> Result<Config>,
+    root: PathBuf,
+    /// The files as they were read last.
+    used: String,
+    /// The files as they stood at the last look.
+    seen: String,
+    /// Changed files that cannot be used, so that this is said once.
+    refused: String,
+}
+
+impl<'a> Settings<'a> {
+    fn new(load: &'a dyn Fn() -> Result<Config>) -> Result<(Settings<'a>, Config)> {
+        let cfg = load()?;
+        let used = Config::text(&cfg.root);
+        Ok((Settings { load, root: cfg.root.clone(), seen: used.clone(), used, refused: String::new() }, cfg))
+    }
+
+    /// Whether there are new settings that can be used. A change counts once it has held from one look to
+    /// the next, as an edit may be half written; one with a mistake in it is named and left alone.
+    fn changed(&mut self, progress: &(dyn Fn(&str) + Sync)) -> bool {
+        let now = Config::text(&self.root);
+        let held = now == self.seen;
+        self.seen.clone_from(&now);
+        if !held || now == self.used || now == self.refused {
+            return false;
+        }
+        match (self.load)() {
+            Ok(_) => true,
+            Err(e) => {
+                self.refuse(now, &e, progress);
+                false
+            }
+        }
+    }
+
+    fn refuse(&mut self, text: String, e: &anyhow::Error, progress: &(dyn Fn(&str) + Sync)) {
+        if self.refused != text {
+            progress(&format!("the changed settings are not used, and the drive goes on with those from before: {e:#}"));
+            self.refused = text;
+        }
+    }
+
+    /// Read the settings again, and keep the present ones when that cannot be done.
+    fn take(&mut self, cfg: &mut Config, progress: &(dyn Fn(&str) + Sync)) {
+        let now = Config::text(&self.root);
+        match (self.load)() {
+            Ok(c) => {
+                *cfg = c;
+                self.refused.clear();
+                if now != self.used {
+                    progress("the settings were changed; the new ones are used from here on");
+                    drive_event(cfg, "drive_settings", json!({"pid": std::process::id()}));
+                    self.used = now;
+                }
+            }
+            Err(e) => self.refuse(now, &e, progress),
+        }
+    }
+}
+
 /// Begins the label of a task among what runs.
 const TASK: &str = "task ";
 
@@ -1717,9 +1782,21 @@ fn fingerprint(cfg: &Config, client: &mut ModelClient, item: &str) -> Result<Str
 
 /// Drive everything that can start until nothing can, running up to `parallel` items at once
 /// (ADR-SMT-022). Call it while holding the product's lock.
-pub fn drive(cfg: &Config, local: &Local, progress: &(dyn Fn(&str) + Sync)) -> Result<DriveReport> {
-    begin(cfg, local, false, progress)?;
-    let report = pass(cfg, local, &mut Memory::default(), progress)?;
+pub fn drive(load: &dyn Fn() -> Result<Config>, local: &Local, progress: &(dyn Fn(&str) + Sync)) -> Result<DriveReport> {
+    let (mut settings, mut cfg) = Settings::new(load)?;
+    begin(&cfg, local, false, progress)?;
+    let mut memory = Memory::default();
+    let mut results = Vec::new();
+    let mut report = loop {
+        let mut r = pass(&cfg, local, &mut memory, &mut settings, progress)?;
+        results.append(&mut r.results);
+        if !r.new_settings {
+            break r;
+        }
+        settings.take(&mut cfg, progress);
+    };
+    report.results = results;
+    let cfg = &cfg;
     let why = ended_by(cfg)?;
     let passed = report.results.iter().filter(|r| r.0 == "passed").count();
     let person = report.waiting.iter().filter(|w| w.2 == "person").count();
@@ -1778,17 +1855,22 @@ pub fn world(cfg: &Config) -> String {
 }
 
 /// Drive, and when nothing can start stay and wait for a decision or a change of the product
-/// instead of ending (ADR-SMT-034). `load` reads the configuration again after each wait, so an
-/// edit of it counts. Ends on `hobsmith stop`.
+/// instead of ending (ADR-SMT-034). `load` reads the settings; an edit of them counts while items
+/// run and while it waits. Ends on `hobsmith stop`.
 pub fn stay(load: &dyn Fn() -> Result<Config>, local: &Local, progress: &(dyn Fn(&str) + Sync)) -> Result<()> {
     const POLL: std::time::Duration = std::time::Duration::from_secs(1);
-    let mut cfg = load()?;
+    let (mut settings, mut cfg) = Settings::new(load)?;
     begin(&cfg, local, true, progress)?;
     let mut memory = Memory::default();
     let mut told = String::new();
     loop {
         let before = world(&cfg);
-        let (state, person) = match pass(&cfg, local, &mut memory, progress) {
+        let mut again = false;
+        let (state, person) = match pass(&cfg, local, &mut memory, &mut settings, progress) {
+            Ok(r) if r.new_settings => {
+                again = true;
+                (Value::Null, 0)
+            }
             Ok(r) => (json!(waiting_json(&r)), r.waiting.iter().filter(|w| w.2 == "person").count()),
             Err(e) => {
                 progress(&format!("this pass failed: {e:#}"));
@@ -1801,7 +1883,7 @@ pub fn stay(load: &dyn Fn() -> Result<Config>, local: &Local, progress: &(dyn Fn
             return Ok(());
         }
         // A pass that changed something is followed by another; one that did not has nothing to do.
-        if world(&cfg) == before {
+        if !again && world(&cfg) == before {
             let paused = crate::control::halted(&cfg);
             // The day alone is no news.
             let now = format!("{paused} {state}").replace(&format!(" as of {}", crate::events::today()), "");
@@ -1824,16 +1906,15 @@ pub fn stay(load: &dyn Fn() -> Result<Config>, local: &Local, progress: &(dyn Fn
                 seen = now;
             }
         }
-        match load() {
-            Ok(c) => cfg = c,
-            Err(e) => progress(&format!("the changed configuration is not used: {e:#}")),
-        }
+        settings.take(&mut cfg, progress);
     }
 }
 
 /// Start what can start and see it through, until nothing runs and nothing more can start, or the
-/// owner paused or stopped the drive. Decisions in the inbox are applied while items run.
-fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&str) + Sync)) -> Result<DriveReport> {
+/// owner paused or stopped the drive. Decisions in the inbox are applied while items run. When the
+/// settings are changed, what runs ends after its current step and nothing more starts: the caller
+/// takes the new ones, and the items go on from there.
+fn pass(cfg: &Config, local: &Local, memory: &mut Memory, settings: &mut Settings, progress: &(dyn Fn(&str) + Sync)) -> Result<DriveReport> {
     use crate::decide::Action;
     struct Running {
         item: String,
@@ -1877,7 +1958,7 @@ fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&st
                 }
                 actions(cfg, &mut client)?
             };
-            let halted = crate::control::halted(cfg);
+            let halted = crate::control::halted(cfg) || report.new_settings;
             if !halted && apply_due_rules(cfg, &journal, &mut client, &actions, progress)? {
                 actions = self::actions(cfg, &mut client)?;
             }
@@ -2035,8 +2116,17 @@ fn pass(cfg: &Config, local: &Local, memory: &mut Memory, progress: &(dyn Fn(&st
                 match rx.recv_timeout(std::time::Duration::from_secs(1)) {
                     Ok(r) => break Some(r),
                     // A decision may let something start beside what is running.
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) if crate::control::pending(cfg) > 0 || (!crate::control::halted(cfg) && (!crate::schedule::due(cfg).is_empty() || crate::plugin::answered(cfg))) => break None,
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) if crate::control::pending(cfg) > 0 || (!crate::control::halted(cfg) && !report.new_settings && (!crate::schedule::due(cfg).is_empty() || crate::plugin::answered(cfg))) => break None,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        if !report.new_settings && settings.changed(progress) {
+                            report.new_settings = true;
+                            progress("the settings were changed: what runs finishes its current step first, then goes on with the new ones");
+                        }
+                        // Asked at each look: an item that has only just been started does not hear it before.
+                        for r in running.iter().filter(|r| report.new_settings && r.beside.is_none() && crate::lock::running(&r.item)) {
+                            crate::lock::make_way(&r.item);
+                        }
+                    }
                     Err(e) => return Err(e).context("a run ended without reporting"),
                 }
             };
