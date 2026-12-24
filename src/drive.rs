@@ -1226,6 +1226,34 @@ pub fn id_breaches(ws: &Path, model: &str, product: &str, changed: &[String], hi
     out
 }
 
+/// Decisions of a person that a result takes by itself (REQ-SMT-012): Syscribe refuses the command that takes them, and
+/// here the files are looked at, as an agent can also write into those. `before` gives a file as it was at the base.
+pub fn reserved_breaches(ws: &Path, model: &str, adrs_too: bool, changed: &[String], before: impl Fn(&str) -> Option<String>) -> Vec<crate::workspace::ScopeBreach> {
+    let front = |t: &str| -> Value {
+        let yaml = t.strip_prefix("---\n").and_then(|t| t.split_once("\n---")).map(|(f, _)| f).unwrap_or("");
+        serde_yaml_ng::from_str(yaml).unwrap_or(Value::Null)
+    };
+    let answered = |f: &Value| -> Vec<Value> { f["questions"].as_array().into_iter().flatten().filter(|q| q["status"] == "answered").map(|q| json!([q["id"], q["answer"]])).collect() };
+    let mut out = Vec::new();
+    for path in changed.iter().filter(|p| p.starts_with(&format!("{model}/")) && p.ends_with(".md")) {
+        let Ok(text) = std::fs::read_to_string(ws.join(path)) else { continue };
+        let (now, was) = (front(&text), before(path).map(|t| front(&t)).unwrap_or(Value::Null));
+        let mut add = |reason: &str| out.push(crate::workspace::ScopeBreach { path: path.clone(), reason: reason.into() });
+        let becomes = |status: &str| now["status"] == status && was["status"] != status;
+        if now["type"] == "Requirement" && becomes("approved") {
+            add("a requirement that now says `approved`: only a person approves one");
+        }
+        if adrs_too && now["type"] == "ADR" && becomes("accepted") {
+            add("a decision that now says `accepted`: only a person accepts one here");
+        }
+        let old = answered(&was);
+        if answered(&now).iter().any(|q| !old.contains(q)) {
+            add("an element whose question is now answered: only a person answers it");
+        }
+    }
+    out
+}
+
 /// Ask a role: a fresh, read-only step of the role's profile answers one question.
 #[allow(clippy::too_many_arguments)]
 pub fn ask_role(cfg: &Config, _local: &Local, journal: &Journal, item: &str, item_name: &str, item_body: &str, role: &str, question: &str, refs: &str, ref_dirs: &[PathBuf], progress: &mut dyn FnMut(&str)) -> Result<crate::journal::Answer> {

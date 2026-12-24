@@ -1790,6 +1790,45 @@ fn the_brief_can_be_seen_before_it_runs_and_is_the_one_the_agent_gets() {
 }
 
 #[test]
+fn a_result_that_takes_a_persons_decision_is_refused() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    let project = p.root().join("hobsmith/project.toml");
+    let t = std::fs::read_to_string(&project).unwrap();
+    std::fs::write(&project, t.replace("reserved = []", "reserved = [\"adr.accept\"]")).unwrap();
+    let adr = |status: &str| format!("---\ntype: ADR\nid: ADR-DM-001\nname: A way\nstatus: {status}\n---\n\n## Context\n\nC.\n\n## Decision\n\nD.\n");
+    std::fs::create_dir_all(p.root().join("model/Decisions")).unwrap();
+    std::fs::write(p.root().join("model/Decisions/ADR-DM-001.md"), adr("proposed")).unwrap();
+    let item = p.root().join("model/Plan/PI-DM-011.md");
+    std::fs::write(&item, "---\ntype: PlanningItem\nid: PI-DM-011\nname: Asks\nstatus: draft\nitemType: task\nquestions:\n  - id: Q1\n    text: Which?\n    status: open\n---\n\nText.\n").unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "more"]);
+    // First it takes three decisions with its own hand; told of it, it leaves them.
+    p.script(
+        "author",
+        r#"if [ ! -f $FAKE/tried ]; then
+  touch $FAKE/tried
+  sed -i 's/^status: draft/status: approved/' model/Requirements/REQ-DM-001.md
+  sed -i 's/^status: proposed/status: accepted/' model/Decisions/ADR-DM-001.md
+  sed -i 's/^    status: open/    status: answered\n    answer: This one/' model/Plan/PI-DM-011.md
+else cp .hobsmith/brief.md $FAKE/told; fi
+req "$(first)" "do a thing for $item"; finish"#,
+    );
+    p.run(&["drive"]);
+    let told = std::fs::read_to_string(p.path("fake/told")).unwrap_or_else(|_| panic!("not refused:\n{}", p.log()));
+    for w in ["only a person approves one", "only a person accepts one here", "only a person answers it"] {
+        assert!(told.contains(w), "{w}: {told}");
+    }
+    let now = |f: &str| std::fs::read_to_string(p.root().join(f)).unwrap();
+    assert!(done(&p.root(), "PI-DM-010"), "{}", p.log());
+    assert!(now("model/Requirements/REQ-DM-001.md").contains("status: draft"));
+    assert!(now("model/Decisions/ADR-DM-001.md").contains("status: proposed"));
+    assert!(now("model/Plan/PI-DM-011.md").contains("status: open"));
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

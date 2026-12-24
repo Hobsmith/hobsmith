@@ -506,6 +506,8 @@ impl Run<'_> {
             let is = |p: &str| git(&w.dir, &["rev-parse", "--verify", "--quiet", &format!(":{p}")]).ok();
             out.retain(|b| was(&b.path) != is(&b.path));
         }
+        let before = |p: &str| git(&self.root, &["show", &format!("{}:{p}", self.walk.base)]).ok();
+        out.extend(reserved_breaches(&w.dir, &self.cfg.project.product.model, self.cfg.project.owner.reserves("adr.accept"), changed, before));
         Ok(out)
     }
 
