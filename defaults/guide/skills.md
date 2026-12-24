@@ -21,6 +21,7 @@ when:                             # optional: facts of the walk that must also m
   verdict: revise
 load: full                        # full: the text is in the brief; listed: only its name and description
 sources: [ADR-TL-005, ADR-TL-006] # model elements it condenses
+check: module-layout              # optional: a check of components.toml for what is made with it
 ---
 
 ## Use when
@@ -60,6 +61,19 @@ author is sent back for something nobody had told it. So a skill may have both:
 Put the rule itself under a heading of its own, so that the author knows by what its work is judged. A step that changes files writes; one with
 `changes = false`, and every review, judges; `authors` and `judges` in the head overrule that for a role. In a skill without `## Judge by`
 everybody gets everything. `hobsmith brief <item> <step>` shows what a step gets.
+
+## A skill brings its check
+
+What a script can decide is better computed than asked for. With `check: <name>` in the head, a command check of `components.toml` belongs to the groups (`all`, `any`)
+of every item whose author got the skill: it has to pass there, on the clean copy before publishing and at the merge, and the author's
+brief names it. A workflow without a group runs no such check.
+
+## What it is worth
+
+`hobsmith skills` counts, from the journal: how often each skill was given to authors and to judges, how many results were made with it, and how many of
+them had to be done again; for each lesson the same since it stands there; which skills were never given; and the variants of a step side by side.
+It names no cause: a skill for hard work goes with more work done again, and fewer than 10 results say nothing. Take out what is never given, and look
+at a lesson that changes nothing.
 
 ## Lessons
 

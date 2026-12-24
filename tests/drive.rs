@@ -1901,6 +1901,33 @@ fn the_owner_hears_once_of_a_check_that_was_broken_before() {
 }
 
 #[test]
+fn a_skill_brings_its_check_and_is_counted() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    std::fs::write(p.root().join("hobsmith/skills/polite.md"), "---\nname: polite\ndescription: Say please\nfor:\n  kinds: [model-work]\ncheck: politeness\n---\n\n## Steps\n\nSay please.\n\n## Lessons\n\n- (PI-DM-001) Once is enough.\n").unwrap();
+    std::fs::write(p.root().join("hobsmith/skills/unused.md"), "---\nname: unused\ndescription: d\nfor:\n  roles: [planner]\n---\n\nX.\n").unwrap();
+    let o = text(&p.run(&["check"]));
+    assert!(o.contains("`check` names `politeness`, which is no command check"), "{o}");
+    let f = p.root().join("hobsmith/components.toml");
+    let t = std::fs::read_to_string(&f).unwrap();
+    // It holds on the branch as it is: only what was added since has to be polite.
+    std::fs::write(&f, t + "\n[check.politeness]\nsort = \"command\"\nrun = \"! grep -rL please model/Requirements | grep -v 'REQ-DM-001\\\\|_index'\"\n").unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "a skill with a check"]);
+    p.script("author", r#"if [ $N = 1 ]; then req "$(first)" "do a thing"; else cp .hobsmith/brief.md $FAKE/told; echo "And please." >> "$(ls model/Requirements/REQ-DM-*.md | tail -1)"; fi; finish"#);
+    let o = text(&p.run(&["drive"]));
+    let told = std::fs::read_to_string(p.path("fake/told")).unwrap_or_else(|_| panic!("{o}"));
+    assert!(told.contains("check `politeness` failed") && told.contains("`politeness` (`"), "{told}");
+    assert!(done(&p.root(), "PI-DM-010") && p.requirements().contains("And please."), "{o}");
+    assert!(p.git(&["log", "--all", "--format=%b"]).contains("politeness=pass"));
+    let s = text(&p.run(&["skills"]));
+    assert!(s.contains("polite  in 2 brief(s) of authors and 1 of judges; 2 result(s), 1 done again (too few to say anything)"), "{s}");
+    assert!(s.contains("lesson  (PI-DM-001) Once is enough.: 2 result(s)") && s.contains("NEVER     unused"), "{s}");
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

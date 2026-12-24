@@ -32,6 +32,7 @@ machine-readable output.
 | `hobsmith reconcile` | bring the model up to date: release approved planned items, mark `done` the items whose branch has been merged |
 | `hobsmith status` | is a driver alive, what does it run, what waits on a person. Exit 0 well, 1 stalled, 2 something waits on a person |
 | `hobsmith watch` | live view; `--json` a snapshot then every event as JSON lines; `--serve` a read-only HTTP server for a viewer; `--once` the snapshot only; `--item <id>` one item |
+| `hobsmith skills` | how often each skill and lesson was given, and how often the work made with it was done again |
 | `hobsmith brief <item> [<step>]` | the brief that an agent would get now, and why each skill and section is in it or not. Nothing runs |
 | `hobsmith log <item>` | what an agent did in an item's attempts (tools, text, tokens); `--follow` keeps following |
 | `hobsmith history <item>` | an item's runs: nodes walked, attempts, checks, reviews |

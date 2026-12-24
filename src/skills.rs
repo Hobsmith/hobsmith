@@ -51,6 +51,8 @@ struct Front {
     load: Load,
     #[serde(default)]
     sources: Vec<String>,
+    /// A check of components.toml that what was made with this skill has to pass (ADR-SMT-052 §5).
+    check: Option<String>,
 }
 
 /// How a skill reaches the brief: its text, or only its name and where to read it.
@@ -75,6 +77,7 @@ pub struct Skill {
     pub when: Selector,
     pub load: Load,
     pub sources: Vec<String>,
+    pub check: Option<String>,
     /// Everything after the front matter.
     pub body: String,
     /// The whole file, as it is.
@@ -110,6 +113,7 @@ impl Skill {
             when,
             load: front.load,
             sources: front.sources,
+            check: front.check,
             body: body.trim_start_matches(['\n', '-']).trim_start().to_string(),
             text: text.to_string(),
         })
@@ -259,6 +263,8 @@ pub struct Given {
     pub files: Vec<(String, String)>,
     /// What was left out of the text for want of room.
     pub notice: Option<String>,
+    /// The checks that the skills bring, for what is made with them.
+    pub checks: Vec<String>,
 }
 
 /// Put `skills` into the text of a brief of at most `budget` characters for skills: `full` skills
@@ -294,6 +300,7 @@ pub fn give(skills: &[&Skill], budget: usize) -> Given {
         text,
         names: skills.iter().map(|s| s.name.clone()).collect(),
         files: listed.iter().map(|s| (s.name.clone(), s.text.clone())).collect(),
+        checks: skills.iter().filter_map(|s| s.check.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
         notice: (!squeezed.is_empty()).then(|| format!("skills listed instead of written out, for want of room in the brief: {}", squeezed.join(", "))),
     }
 }

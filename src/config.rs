@@ -782,6 +782,13 @@ impl Config {
             add("skills", m);
         }
         let Ok(all) = crate::skills::load(&self.root) else { return };
+        for s in &all {
+            if let Some(c) = &s.check
+                && !self.components.check.get(c).is_some_and(|c| c.sort == CheckSort::Command)
+            {
+                add("skills", format!("{}: `check` names `{c}`, which is no command check of components.toml", s.path()));
+            }
+        }
         let has_slot = |template: &str| self.text_of(template).map(|t| t.contains("{{skills}}")).unwrap_or(true);
         for s in &all {
             for k in &s.kinds {

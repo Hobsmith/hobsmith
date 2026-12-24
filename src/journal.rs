@@ -303,6 +303,15 @@ impl Journal {
         Ok(self.db.last_insert_rowid())
     }
 
+    /// Every brief that was given, in order (`hobsmith skills`).
+    pub fn briefs(&self) -> Result<Vec<crate::worth::Given>> {
+        let mut st = self.db.prepare("SELECT item, kind, node, variant, skills, coalesce(verdict, ''), at FROM content ORDER BY id")?;
+        let rows = st.query_map([], |r| {
+            Ok(crate::worth::Given { item: r.get(0)?, kind: r.get(1)?, node: r.get(2)?, variant: r.get(3)?, skills: r.get::<_, String>(4)?.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect(), verdict: r.get(5)?, at: r.get(6)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn content_verdict(&self, id: i64, verdict: &str) -> Result<()> {
         self.db.execute("UPDATE content SET verdict = ?2 WHERE id = ?1", params![id, verdict])?;
         Ok(())

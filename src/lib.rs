@@ -53,6 +53,7 @@ pub mod walk;
 pub mod web;
 pub mod workflow;
 pub mod workspace;
+pub mod worth;
 
 /// Exit statuses, as documented (ADR-SMT-020, REQ-SMT-041).
 pub mod exit {

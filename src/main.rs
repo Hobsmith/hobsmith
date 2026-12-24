@@ -104,6 +104,8 @@ enum Cmd {
         #[arg(long)]
         follow: bool,
     },
+    /// What the skills are worth: how often each was given, and how often the work made with it had to be done again.
+    Skills,
     /// The brief that an item's agent would get now, and why each part is in it. Nothing runs.
     Brief {
         item: String,
@@ -302,7 +304,7 @@ fn next_actions(cfg: &Config) -> Result<serde_json::Value> {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     // A command that only prints ends quietly when its reader does (`hobsmith log X | head`).
-    if matches!(cli.cmd, Cmd::Brief { .. } | Cmd::Log { .. } | Cmd::History { .. } | Cmd::Guide { .. } | Cmd::Next | Cmd::Approvals | Cmd::Check | Cmd::Plugins | Cmd::Status { alarm: false, .. }) {
+    if matches!(cli.cmd, Cmd::Brief { .. } | Cmd::Skills | Cmd::Log { .. } | Cmd::History { .. } | Cmd::Guide { .. } | Cmd::Next | Cmd::Approvals | Cmd::Check | Cmd::Plugins | Cmd::Status { alarm: false, .. }) {
         // SAFETY: before any thread is started.
         unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     }
@@ -981,6 +983,33 @@ fn run(cli: &Cli) -> Result<i32> {
                     }
                 }
             }
+        }
+        Cmd::Skills => {
+            let cfg = load_checked(&here)?;
+            let w = hobsmith::worth::of(&cfg, &Journal::open(&cfg.journal_path())?)?;
+            if cli.json {
+                println!("{}", json!({"shape": SHAPE, "worth": w}));
+                return Ok(exit::SUCCESS);
+            }
+            println!("all       {}", w.all.words());
+            for s in &w.skills {
+                if s.to_authors + s.to_judges == 0 {
+                    println!("NEVER     {}  was in no brief of a work item yet (those of planning and of questions are not counted)", s.name);
+                    continue;
+                }
+                let made = if s.to_authors == 0 { "for judges alone".into() } else { s.made_with.words() };
+                println!("skill     {}  in {} brief(s) of authors and {} of judges; {made}", s.name, s.to_authors, s.to_judges);
+                for (l, c) in &s.lessons {
+                    println!("  lesson  {}: {}", l.chars().take(70).collect::<String>().trim_end(), c.words());
+                }
+            }
+            for (step, v) in &w.variants {
+                for (name, c) in v {
+                    println!("variant   {step}, {name}: {}", c.words());
+                }
+            }
+            println!("\nThis counts and names no cause: a skill for hard work goes with more work that is done again.");
+            Ok(exit::SUCCESS)
         }
         Cmd::Brief { item, step } => {
             let cfg = load_checked(&here)?;

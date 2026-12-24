@@ -404,13 +404,14 @@ impl Preview {
 /// The gate's checks for a brief, each with the command that the agent may run.
 fn checks_words(cfg: &Config, graph: &Workflow) -> String {
     let names = graph.node.values().flat_map(|n| n.all.iter().chain(n.any.iter()).chain(n.command.iter()));
-    names
-        .map(|g| match cfg.components.check[g].run.as_deref() {
-            Some(r) => format!("`{g}` (`{r}`)"),
-            None => format!("`{g}`"),
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
+    names.map(|g| check_words(cfg, g)).collect::<Vec<_>>().join(", ")
+}
+
+fn check_words(cfg: &Config, g: &str) -> String {
+    match cfg.components.check.get(g).and_then(|c| c.run.as_deref()) {
+        Some(r) => format!("`{g}` (`{r}`)"),
+        None => format!("`{g}`"),
+    }
 }
 
 fn ids_words(blocks: &[crate::journal::Reservation]) -> String {
@@ -793,7 +794,8 @@ impl Run<'_> {
         values.insert("references".into(), self.refs.clone());
         values.insert("writable".into(), self.kind.writable.join(", "));
         values.insert("protected".into(), if self.kind.protected.is_empty() { "nothing listed".into() } else { self.kind.protected.join(", ") });
-        values.insert("checks".into(), self.checks_text.clone());
+        let more: Vec<String> = given.checks.iter().filter(|c| !self.checks_text.contains(&format!("`{c}`"))).map(|c| check_words(self.cfg, c)).collect();
+        values.insert("checks".into(), std::iter::once(self.checks_text.clone()).chain(more).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "));
         values.insert("digest".into(), format!("{}{}{}{}", crate::acceptance::brief(&criteria), crate::complete::brief(&self.makes), self.walk.digest, v.added));
         values.insert("result_path".into(), RESULT_FILE.into());
         values.insert("attempt_time".into(), attempt_time.to_string());
@@ -817,6 +819,11 @@ impl Run<'_> {
         let template_name = v.chosen.template.clone().context("an agent node without a template")?;
         let template = self.cfg.text_of(&template_name)?;
         let given = skills_for(self.cfg, profile, crate::skills::Step { kind: &self.kind_name, role: &role, paths: &self.scope, facts: Some(&v.facts), judges: Some(false) }, &v.chosen.skills, self.progress)?;
+        for c in &given.checks {
+            if !self.walk.skill_checks.contains(c) {
+                self.walk.skill_checks.push(c.clone());
+            }
+        }
         self.walk.attempts += 1;
         let mut question_rounds = 0;
         let criteria = crate::acceptance::criteria(&self.body);
@@ -1175,7 +1182,10 @@ impl Run<'_> {
 
     /// Checks run together on the current result.
     fn group(&mut self, v: &Visit, sort: Sort) -> Result<Step> {
-        let names: Vec<String> = v.node.all.iter().chain(v.node.any.iter()).cloned().collect();
+        let mut names: Vec<String> = v.node.all.iter().chain(v.node.any.iter()).cloned().collect();
+        // What the skills bring is asked of the result beside the group, whatever kind of group it is.
+        let brought: Vec<String> = self.walk.skill_checks.iter().filter(|c| !names.contains(c)).cloned().collect();
+        names.extend(brought.iter().cloned());
         let w = self.take_workspace()?;
         let changed = w.changed_paths()?;
         let scratch = self.cfg.state_dir().join("work").join(format!("{}-checks", self.item));
@@ -1187,7 +1197,7 @@ impl Run<'_> {
         }
         self.ws = Some(w);
         let failing: Vec<&CheckRun> = checks.iter().filter(|c| c.verdict == "fail").collect();
-        let passed = if sort == Sort::Any { checks.iter().any(|c| c.verdict != "fail") } else { failing.is_empty() };
+        let passed = if sort == Sort::Any { checks.iter().any(|c| c.verdict != "fail" && !brought.contains(&c.check)) && !failing.iter().any(|c| brought.contains(&c.check)) } else { failing.is_empty() };
         if passed {
             self.walk.gate_passed = self.walk.current.clone();
             self.walk.gate_runs = checks;
@@ -1412,7 +1422,7 @@ impl Run<'_> {
     /// Run the checks of the gate once more, on a clean copy of the commit of record (REQ-SMT-014): what git ignores, such as the
     /// output of an old build, stays in the author's folder and may be all that a check passes for. Gives those that fail.
     fn checked_clean(&mut self, w: &Workspace, commit: &str) -> Result<Option<Vec<CheckRun>>> {
-        let names = checks_of(self.cfg, &self.kind_name);
+        let names = self.checks();
         self.say("runs its checks once more, on a clean copy of its result");
         let work = self.cfg.state_dir().join("work");
         let dir = work.join(format!("{}-clean", self.item));
@@ -1427,7 +1437,7 @@ impl Run<'_> {
         }
         let fails = |n: &String| runs.iter().any(|r| r.check == *n && r.verdict == "fail");
         // Of an `any` group one that passes is enough.
-        let holds = self.graph.node.values().all(|n| !n.all.iter().any(fails) && (n.any.is_empty() || !n.any.iter().all(fails)));
+        let holds = !self.walk.skill_checks.iter().any(fails) && self.graph.node.values().all(|n| !n.all.iter().any(fails) && (n.any.is_empty() || !n.any.iter().all(fails)));
         Ok((!holds).then(|| runs.into_iter().filter(|r| r.verdict == "fail").collect()))
     }
 
@@ -1456,6 +1466,17 @@ impl Run<'_> {
         verdict("conflict", why)
     }
 
+    /// All that a result of this walk has to pass: the checks of its kind, and those that came with skills.
+    fn checks(&self) -> Vec<String> {
+        let mut names = checks_of(self.cfg, &self.kind_name);
+        for c in &self.walk.skill_checks {
+            if !names.contains(c) {
+                names.push(c.clone());
+            }
+        }
+        names
+    }
+
     /// Merge with the item's claim released first: the claim is a line in the item's file on the
     /// product's branch, so a result that edits its own item would always conflict with it.
     fn merge(&mut self, branch: &str) -> Result<Result<()>> {
@@ -1465,7 +1486,7 @@ impl Run<'_> {
             self.client.reload()?;
             commit_model_files(&self.root, &mut self.client, &self.item, &[], &format!("{}: released by Hobsmith before its merge", self.item))?;
         }
-        let names = checks_of(self.cfg, &self.kind_name);
+        let names = self.checks();
         Ok(merge_checked(self.cfg, &mut self.client, &self.item, branch, &self.walk.base, &names, self.progress))
     }
 

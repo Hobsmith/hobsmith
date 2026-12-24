@@ -36,7 +36,7 @@ impl Down {
     }
 }
 
-fn epoch_rfc3339(t: i64) -> String {
+pub(crate) fn epoch_rfc3339(t: i64) -> String {
     // The events module formats the current time only; a date from days since 1970 is enough here.
     let (days, rem) = (t.div_euclid(86400), t.rem_euclid(86400));
     let z = days + 719468;

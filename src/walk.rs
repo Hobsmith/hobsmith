@@ -66,6 +66,8 @@ pub struct Walk {
     pub conflicts: u32,
     pub gate_passed: Option<String>,
     pub gate_runs: Vec<CheckRun>,
+    /// The checks that came with the skills its authors had (ADR-SMT-052 §5).
+    pub skill_checks: Vec<String>,
     pub rounds: u32,
     pub earlier_reviews: String,
     pub last_findings: String,
