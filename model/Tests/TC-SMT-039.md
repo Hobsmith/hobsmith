@@ -2,56 +2,25 @@
 type: TestCase
 id: TC-SMT-039
 name: "Verify the recording of usage and the usage report"
-status: review
+status: active
 testLevel: L1
 verifies:
   - REQ-SMT-039
+sourceFile: repo:src/journal.rs
+testFunctions:
+  - function: "what_was_used_is_summed_and_what_is_unknown_is_no_zero"
+    scenario: "What was used is summed, and what is unknown is no zero"
 ---
 
-## Test Procedure
-
-Uses a temporary journal, a fake agent adapter with set usage per attempt, and a fake gateway that reports usage.
+The test is written in Rust, with a journal of its own. What is read of each agent's own words is tested in `src/agent.rs`.
 
 ```gherkin
 Feature: Usage
 
-  Scenario: Usage is recorded in every unit reported
-    Given an attempt under an ecosystem that reports tokens, cost and credits
-    When the attempt is recorded
-    Then all three and the elapsed time are recorded
-
-  Scenario: A figure that is not reported is recorded as unknown
-    Given an attempt under a profile that reports tokens but no cost
-    When the attempt is recorded
-    Then its tokens are recorded and its cost is recorded as unknown, not zero
-
-  Scenario: The gateway's figure is preferred
-    Given an attempt for which the agent and the gateway report different usage
-    When the attempt is recorded
-    Then the gateway's figure is the one reported
-
-  Scenario: The report splits usage by result and by source
-    Given attempts across two ecosystems and two task kinds, some passing and some not, and a planning round
-    When the usage report for the period is produced
-    Then it gives usage per accepted step, on failed attempts and on planning
-    And each split by ecosystem, model and task kind
-
-  Scenario: Checking agents' usage is shown separately
-    Given a step judged by a checking agent that reported usage
-    When the report is produced
-    Then the checking agent's usage appears under checking and not under the accepted step
-
-  Scenario: The report is available to a program
-    When the report is produced as JSON
-    Then it parses and carries the same figures as the report for a person
-
-  Scenario: The report shows how often each profile declares a task blocked
-    Given attempts under two profiles, one of which ended blocked twice
-    When the report is produced
-    Then it shows two blocked attempts for that profile and none for the other
-
-  Scenario: Accumulated usage refuses nothing
-    Given a period in which a very large amount has already been used
-    When a ready step is evaluated
-    Then the step is started
+  Scenario: What was used is summed, and what is unknown is no zero
+    Given attempts that report all, a part or nothing of what they used
+    When the usage is shown
+    Then it is summed by profile, model and kind of work
+    And what was not reported is said to be unknown
+    And what went into attempts that did not finish is said beside it
 ```

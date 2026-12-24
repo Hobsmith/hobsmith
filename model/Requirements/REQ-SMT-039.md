@@ -2,24 +2,24 @@
 type: Requirement
 id: REQ-SMT-039
 name: "Hobsmith shall record usage in the units each ecosystem reports, and report it against results"
-status: review
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
   - REQ-SMT-037
 breakdownAdr: ADR-SMT-018
+amendments:
+  - date: 2026-12-24
+    by: claude
+    reason: "An overview for a period in place of a report by goal; no figures of a gateway; approved by the owner on 24 December 2026"
+    kind: scope-change
+    ref: ADR-SMT-018
 verificationMethod: test
 ---
-
-Hobsmith shall record the usage of every attempt and every planning round, and shall report it for
-a goal and for a period.
-
-1. {#units} Hobsmith shall record usage in each unit available: tokens, cost, an ecosystem's credits, and elapsed time.
-2. {#unknown} Hobsmith shall record a figure as unknown where an ecosystem does not report it, and shall not record it as zero or estimate it.
-3. {#report} Hobsmith shall report, for a goal and for a period: usage per accepted step, usage on attempts that did not pass, usage on planning, usage on checking agents, and each of these by ecosystem, model and task kind.
-4. {#independent} Where a model gateway reports usage, Hobsmith shall use the gateway's figure in preference to the agent's.
-5. {#blocked-rate} The report shall show, for each agent profile, how many attempts ended with the agent declaring the task blocked.
-6. {#no-limit} Hobsmith shall not stop or refuse work on account of accumulated usage.
+1. {#record} For each attempt Hobsmith shall record tokens, cost and time, as far as the agent reports them.
+2. {#unknown} What an agent does not report shall be shown as unknown, never as zero.
+3. {#show} Hobsmith shall show usage for a period, by profile, model and kind of work, and how much of it went into attempts that did not finish.
+4. {#no-stop} Hobsmith shall not stop work because of its accumulated usage.
 
 ## Rationale
 

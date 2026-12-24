@@ -209,6 +209,12 @@ enum Cmd {
         /// (ADR-SMT-029).
         #[arg(long)]
         content: bool,
+        /// Show instead what the attempts used: time, tokens and cost, by profile, model and kind of work.
+        #[arg(long)]
+        usage: bool,
+        /// With --usage: only the last so many days.
+        #[arg(long, requires = "usage")]
+        days: Option<u32>,
     },
     /// Keep going on its own: reconcile, run every item that can start, plan every goal that
     /// needs it, and repeat until everything left waits on a person or is blocked.
@@ -878,6 +884,31 @@ fn run(cli: &Cli) -> Result<i32> {
                     println!("{k:<12} {n:<12} {v:<14} {visits:>4} visit(s): {}", by.join(", "));
                 }
             }
+            Ok(exit::SUCCESS)
+        }
+        Cmd::Status { usage: true, days, .. } => {
+            let cfg = load_checked(&here)?;
+            let rows = Journal::open(&cfg.journal_path())?.used(*days)?;
+            if cli.json {
+                println!("{}", json!({"shape": SHAPE, "days": days, "usage": rows}));
+                return Ok(exit::SUCCESS);
+            }
+            if rows.is_empty() {
+                println!("no attempt has ended{}", days.map(|d| format!(" in the last {d} day(s)")).unwrap_or_default());
+                return Ok(exit::SUCCESS);
+            }
+            let mut all = hobsmith::journal::Used::default();
+            for part in rows.chunk_by(|a, b| (&a.profile, &a.model) == (&b.profile, &b.model)) {
+                let mut sum = hobsmith::journal::Used::default();
+                part.iter().for_each(|r| sum.add(r));
+                println!("{} ({}): {}", part[0].profile, part[0].model, sum.words());
+                for r in part.iter().filter(|_| part.len() > 1) {
+                    println!("    {}: {}", r.kind, r.words());
+                }
+                all.add(&sum);
+            }
+            println!("all: {}", all.words());
+            println!("\nCost is what the agent's program says; with a subscription it is no bill. Tokens are without those from a cache.");
             Ok(exit::SUCCESS)
         }
         Cmd::Status { alarm, .. } => {

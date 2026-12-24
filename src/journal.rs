@@ -303,6 +303,26 @@ impl Journal {
         Ok(self.db.last_insert_rowid())
     }
 
+    /// What the attempts of the last `days` used, or of all, by profile, model and kind of work (REQ-SMT-039). What an agent did not
+    /// report is counted as unknown.
+    pub fn used(&self, days: Option<u32>) -> Result<Vec<Used>> {
+        let mut st = self.db.prepare(
+            "WITH a AS (SELECT id, profile, model, coalesce((SELECT kind FROM content c WHERE c.item = attempt.item LIMIT 1), 'planning and tasks') kind,
+                    coalesce(exit_class, '') NOT IN ('finished', 'blocked', 'asked') broke, (julianday(ended) - julianday(started)) * 86400 secs
+                 FROM attempt WHERE ended IS NOT NULL AND (?1 IS NULL OR started >= datetime('now', '-' || ?1 || ' days'))),
+             u AS (SELECT attempt, sum(CASE WHEN unit IN ('input_tokens', 'output_tokens', 'cache_write_tokens') THEN value END) tokens, sum(CASE WHEN unit = 'cost_usd_estimate' THEN value END) cost FROM usage GROUP BY attempt)
+             SELECT profile, model, kind, count(*), sum(broke), sum(secs), sum(tokens), sum(tokens IS NULL), sum(cost), sum(cost IS NULL), sum(CASE WHEN broke THEN cost END), sum(CASE WHEN broke THEN secs ELSE 0 END)
+             FROM a LEFT JOIN u ON u.attempt = a.id GROUP BY profile, model, kind ORDER BY profile, model, kind",
+        )?;
+        let rows = st.query_map(params![days], |r| {
+            Ok(Used {
+                profile: r.get(0)?, model: r.get(1)?, kind: r.get(2)?, attempts: r.get(3)?, broke_off: r.get(4)?, seconds: r.get(5)?, tokens: r.get(6)?, tokens_unknown: r.get(7)?, cost_usd: r.get(8)?, cost_unknown: r.get(9)?,
+                broke_off_cost_usd: r.get(10)?, broke_off_seconds: r.get(11)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every brief that was given, in order (`hobsmith skills`).
     pub fn briefs(&self) -> Result<Vec<crate::worth::Given>> {
         let mut st = self.db.prepare("SELECT item, kind, node, variant, skills, coalesce(verdict, ''), at FROM content ORDER BY id")?;
@@ -551,6 +571,50 @@ pub struct Content {
     pub brief_hash: String,
 }
 
+/// What the attempts of one profile on one kind of work used. A sum is none when no agent reported it.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct Used {
+    pub profile: String,
+    pub model: String,
+    pub kind: String,
+    pub attempts: i64,
+    /// Attempts that did not finish: out of time, or broken off.
+    pub broke_off: i64,
+    pub seconds: f64,
+    /// Read and written, without what came from a cache.
+    pub tokens: Option<f64>,
+    pub tokens_unknown: i64,
+    pub cost_usd: Option<f64>,
+    pub cost_unknown: i64,
+    pub broke_off_cost_usd: Option<f64>,
+    pub broke_off_seconds: f64,
+}
+
+impl Used {
+    pub fn add(&mut self, o: &Used) {
+        let plus = |a: Option<f64>, b: Option<f64>| if a.is_none() && b.is_none() { None } else { Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)) };
+        self.attempts += o.attempts;
+        self.broke_off += o.broke_off;
+        self.seconds += o.seconds;
+        self.tokens = plus(self.tokens, o.tokens);
+        self.tokens_unknown += o.tokens_unknown;
+        self.cost_usd = plus(self.cost_usd, o.cost_usd);
+        self.cost_unknown += o.cost_unknown;
+        self.broke_off_cost_usd = plus(self.broke_off_cost_usd, o.broke_off_cost_usd);
+        self.broke_off_seconds += o.broke_off_seconds;
+    }
+
+    /// In words; what is not known is said, and is no zero.
+    pub fn words(&self) -> String {
+        let time = |s: f64| if s >= 3600.0 { format!("{:.1} h", s / 3600.0) } else { format!("{:.0} min", s / 60.0) };
+        let but = |n: i64| if n > 0 { format!(" and {n} unknown") } else { String::new() };
+        let tokens = self.tokens.map_or("tokens unknown".to_string(), |t| format!("{} tokens{}", if t >= 1e6 { format!("{:.1} M", t / 1e6) } else { format!("{:.0} k", t / 1e3) }, but(self.tokens_unknown)));
+        let cost = self.cost_usd.map_or("cost unknown".to_string(), |c| format!("${c:.2}{}", but(self.cost_unknown)));
+        let broke = if self.broke_off > 0 { format!("; {} did not finish: {}{}", self.broke_off, time(self.broke_off_seconds), self.broke_off_cost_usd.map(|c| format!(", ${c:.2}")).unwrap_or_default()) } else { String::new() };
+        format!("{} attempt(s), {}, {tokens}, {cost}{broke}", self.attempts, time(self.seconds))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Answer {
     pub role: String,
@@ -623,6 +687,27 @@ fn row_attempt(r: &rusqlite::Row) -> rusqlite::Result<Attempt> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_used_is_summed_and_what_is_unknown_is_no_zero() {
+        let d = tempfile::tempdir().unwrap();
+        let j = Journal::open(&d.path().join("j.sqlite")).unwrap();
+        let one = |item: &str, profile: &str, exit: &str, usage: &[(&str, Option<f64>)]| {
+            let a = j.start_attempt(&NewAttempt { item: item.into(), step: format!("{profile}-{exit}"), profile: profile.into(), ecosystem: "e".into(), model: "m".into(), prompt_version: "t".into(), base_commit: "b".into() }).unwrap();
+            j.record_usage(a.id, &usage.iter().map(|(u, v)| Usage { unit: (*u).into(), value: *v }).collect::<Vec<_>>()).unwrap();
+            j.end_attempt(a.id, exit, None, None, None, None).unwrap();
+        };
+        j.record_content(&Content { item: "PI-1".into(), kind: "code".into(), node: "author".into(), visit: 1, variant: "default".into(), template: "t".into(), fragments: vec![], skills: vec![], outputs: vec![], brief_hash: String::new() }).unwrap();
+        one("PI-1", "author", "finished", &[("input_tokens", Some(1000.0)), ("output_tokens", Some(500.0)), ("cache_read_tokens", Some(9000.0)), ("cost_usd_estimate", Some(0.5))]);
+        one("PI-1", "author", "limit_reached", &[("input_tokens", None), ("cost_usd_estimate", Some(0.25))]);
+        one("PI-2", "quiet", "finished", &[]);
+        let u = j.used(None).unwrap();
+        assert_eq!(u.len(), 2);
+        assert_eq!((u[0].kind.as_str(), u[0].attempts, u[0].broke_off, u[0].tokens, u[0].tokens_unknown, u[0].cost_usd, u[0].broke_off_cost_usd), ("code", 2, 1, Some(1500.0), 1, Some(0.75), Some(0.25)));
+        assert_eq!((u[1].kind.as_str(), u[1].tokens, u[1].cost_usd), ("planning and tasks", None, None));
+        assert!(u[1].words().contains("tokens unknown, cost unknown") && u[0].words().contains("2 k tokens and 1 unknown, $0.75; 1 did not finish"), "{} / {}", u[0].words(), u[1].words());
+        assert_eq!(j.used(Some(1)).unwrap().len(), 2);
+    }
 
     fn new(item: &str) -> NewAttempt {
         NewAttempt { item: item.into(), step: "author".into(), profile: "p".into(), ecosystem: "e".into(), model: "m".into(), prompt_version: "t1".into(), base_commit: "abc".into() }
