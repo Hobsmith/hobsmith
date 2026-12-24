@@ -1378,6 +1378,9 @@ impl Run<'_> {
             message.push_str(&format!("Hobsmith-Lesson-Unplaced: [{}] {}\n", l.skill, l.text));
         }
         let commit = w.commit(&message)?;
+        if has_gate && let Some(failed) = self.checked_clean(&w, &commit)? {
+            return self.not_on_a_clean_copy(failed);
+        }
         let branch = format!("hobsmith/{}", self.item);
         w.publish(&self.root, &commit, &branch)?;
         if merge {
@@ -1395,6 +1398,52 @@ impl Run<'_> {
         }
         self.say(&format!("passed; result on branch {branch} ({why})"));
         Ok(Step::End(RunOutcomeSummary { branch: Some(branch), commit: Some(commit), ..self.summary("passed", why) }))
+    }
+
+    /// Run the checks of the gate once more, on a clean copy of the commit of record (REQ-SMT-014): what git ignores, such as the
+    /// output of an old build, stays in the author's folder and may be all that a check passes for. Gives those that fail.
+    fn checked_clean(&mut self, w: &Workspace, commit: &str) -> Result<Option<Vec<CheckRun>>> {
+        let names = checks_of(self.cfg, &self.kind_name);
+        self.say("runs its checks once more, on a clean copy of its result");
+        let work = self.cfg.state_dir().join("work");
+        let dir = work.join(format!("{}-clean", self.item));
+        let mut clean = Workspace::create(&w.dir, commit, &dir)?;
+        clean.base = self.walk.base.clone();
+        let changed = clean.changed_paths()?;
+        let runs = crate::workspace::run_named_checks(self.cfg, &names, &clean, &changed, &work.join(format!("{}-clean-checks", self.item)))?;
+        let _ = std::fs::remove_dir_all(&dir);
+        for c in &runs {
+            self.journal.record_verdict(None, &Verdict { item: self.item.clone(), check: c.check.clone(), sort: "command".into(), verdict: c.verdict.clone(), judged: commit.to_string(), evidence: c.output.clone() })?;
+        }
+        let fails = |n: &String| runs.iter().any(|r| r.check == *n && r.verdict == "fail");
+        // Of an `any` group one that passes is enough.
+        let holds = self.graph.node.values().all(|n| !n.all.iter().any(fails) && (n.any.is_empty() || !n.any.iter().all(fails)));
+        Ok((!holds).then(|| runs.into_iter().filter(|r| r.verdict == "fail").collect()))
+    }
+
+    /// A result whose checks passed only in its author's folder goes back to it, a limited number of times.
+    fn not_on_a_clean_copy(&mut self, failed: Vec<CheckRun>) -> Result<Step> {
+        let names = failed.iter().map(|c| format!("`{}`", c.check)).collect::<Vec<_>>().join(", ");
+        let why = format!("{names} passed in its author's folder and fails on a clean copy of the result");
+        self.owner_questions.clear();
+        self.walk.gate_passed = None;
+        self.walk.partial = true;
+        if self.walk.conflicts >= MAX_CONFLICTS {
+            return Ok(Step::End(self.summary("stopped_early", format!("{why}; not published"))));
+        }
+        self.walk.conflicts += 1;
+        self.walk.last_review = None;
+        self.walk.last_findings.clear();
+        self.walk.arbitrated = None;
+        self.walk.visits.clear();
+        let list: Vec<String> = failed.iter().map(|c| format!("- check `{}` failed. The end of its output:\n```\n{}\n```", c.check, c.output)).collect();
+        self.walk.digest = format!(
+            "\nYour result passed its checks in your folder, but not on a clean copy of it. So they need something that is not part of the result: a file that git ignores, or one that was left from an earlier build. \
+             Your folder is a clean copy now. Make the result pass there:\n{}\n",
+            list.join("\n")
+        );
+        self.say(&format!("{why}; it goes back to its author"));
+        verdict("conflict", why)
     }
 
     /// Merge with the item's claim released first: the claim is a line in the item's file on the

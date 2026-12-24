@@ -1838,6 +1838,35 @@ req "$(first)" "do a thing for $item"; finish"#,
 }
 
 #[test]
+fn a_result_that_passes_only_in_its_authors_folder_goes_back() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    let f = p.root().join("hobsmith/components.toml");
+    let t = std::fs::read_to_string(&f).unwrap();
+    // What says `generated` needs a file that git ignores.
+    let t = t.replace("run = \"syscribe -m model validate\"", "run = \"syscribe -m model validate && { ! grep -q generated model/Requirements/REQ-DM-001.md || test -f build/out; }\"");
+    assert!(t.contains("build/out"));
+    std::fs::write(&f, t).unwrap();
+    std::fs::write(p.root().join(".gitignore"), "build/\n").unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "gate"]);
+    p.script("author", r#"
+f=model/Requirements/REQ-DM-001.md
+if [ $N = 1 ]; then sed -i 's/do a thing\./do a generated thing./' $f; mkdir -p build; touch build/out
+else cp .hobsmith/brief.md $FAKE/told; [ -e build ] && touch $FAKE/dirty; sed -i 's/a generated thing/a plain thing/' $f; fi
+finish"#);
+    let o = text(&p.run(&["drive"]));
+    let told = std::fs::read_to_string(p.path("fake/told")).unwrap_or_else(|_| panic!("{o}"));
+    assert!(told.contains("not on a clean copy of it") && told.contains("check `model-valid` failed"), "{told}");
+    assert!(!p.path("fake/dirty").exists(), "its folder is clean now");
+    assert!(p.requirements().contains("do a plain thing."), "{o}\n{}", p.requirements());
+    assert!(!p.git(&["log", "--all", "--format=%s%b", "--", "."]).is_empty() && !p.git(&["log", "-p", "main"]).contains("+The demo shall do a generated"), "it never reached the branch");
+    assert_eq!(p.calls("reviewer"), 2, "the new result is judged again");
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

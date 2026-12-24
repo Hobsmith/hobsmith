@@ -80,6 +80,10 @@ Does one mechanical thing and decides nothing. An action without `on` ends the w
 | `hobsmith:approve-plan` | (planning graphs) write the proposed plan, approved unless `plan.approve` is reserved |
 | `hobsmith:propose-plan` | (planning graphs) write the proposed plan and leave its approval to the owner |
 
+Before `hobsmith:hold` or `hobsmith:merge` publishes a commit, the checks of the workflow's groups run once more on a clean copy of it: what git
+ignores, such as the output of an old build, stays in the author's folder, and a check may pass for that alone. A result that fails there goes back to the
+lead author, at most twice.
+
 `hobsmith:merge` merges the branch if git merges it cleanly. When the product's branch moved on in more than
 Hobsmith's own bookkeeping since the result was checked, the two are merged in a workspace first and the checks of the
 graph's groups run on them together; the branch gets exactly what was checked. A result that conflicts, or that
