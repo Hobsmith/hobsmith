@@ -1,33 +1,31 @@
 ---
 type: TestCase
 id: TC-SMT-027
-name: "Verify that pipeline position is derived from verdicts"
-status: review
-testLevel: L1
+name: "Verify that an interrupted item goes on where it was"
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-027
+sourceFile: repo:tests/drive.rs
+testFunctions:
+  - function: "a_drive_that_is_killed_goes_on_where_it_was"
+    scenario: "A drive that is killed goes on where it was"
+  - function: "an_item_that_is_rewritten_or_out_of_time_loses_neither_work_nor_tries"
+    scenario: "An item whose text is changed loses no work"
 ---
 
-## Test Procedure
-
-Uses a three-step pipeline, a fake agent adapter and a temporary journal.
+The tests are written in Rust and use no model and no network: a script takes the place of the agent.
 
 ```gherkin
-Feature: Derived progress
+Feature: Going on after an interruption
 
-  Scenario: The first step without a passing verdict is due
-    Given a work item whose first step has a passing verdict and whose second has none
-    When the decision is computed
-    Then the second step is due
+  Scenario: A drive that is killed goes on where it was
+    Given an item in the middle of its workflow
+    When the drive is killed and started again
+    Then the item goes on at the step where it was, with what was written
 
-  Scenario: An interrupted run resumes without repeating passed steps
-    Given a run stopped after its first step passed
-    When the run is started again
-    Then the first step's agent is not started again
-    And the run continues at the second step
-
-  Scenario: A verdict stops counting when its inputs change
-    Given a work item whose first step has a passing verdict
-    When the content that verdict judged is changed
-    Then the first step is due again
+  Scenario: An item whose text is changed loses no work
+    Given an item with a result
+    When its text is changed, or its time runs out
+    Then its author goes on from the result
 ```

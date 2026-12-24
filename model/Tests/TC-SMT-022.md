@@ -21,7 +21,8 @@ Feature: Journal
     Then the record gives the work item, step and attempt number
     And the agent, its version, the model and the prompt version
     And the base commits, result commits and each check verdict
-    And the result, the tokens used, the cost and the log location
+    And the result, the usage as far as it is known and the log location
+    And the template and the skills that were given
 
   Scenario: An attempt that ends abnormally is still recorded
     Given an attempt whose agent process is killed
