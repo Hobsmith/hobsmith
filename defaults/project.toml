@@ -22,3 +22,7 @@ shared = ["model/**"]
 # accepted). Without this section both are kept.
 [owner]
 reserved = []
+
+# Where independence is asked for: no step may judge with a model that an author of the same kind uses.
+# [review]
+# other_model = true

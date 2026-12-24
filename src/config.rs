@@ -32,6 +32,8 @@ pub struct Project {
     pub drive: DriveSettings,
     #[serde(default)]
     pub owner: OwnerSettings,
+    #[serde(default)]
+    pub review: ReviewSettings,
     /// The plugins the project uses (ADR-SMT-048).
     #[serde(default)]
     pub plugin: BTreeMap<String, crate::plugin::Enabled>,
@@ -45,6 +47,15 @@ pub struct Project {
 pub struct OwnerSettings {
     #[serde(default = "OwnerSettings::all")]
     pub reserved: Vec<String>,
+}
+
+/// What a product asks of those who judge (REQ-SMT-018).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewSettings {
+    /// No step may judge with a model that an author of the same kind uses.
+    #[serde(default)]
+    pub other_model: bool,
 }
 
 impl OwnerSettings {
@@ -843,6 +854,11 @@ impl Config {
                 add("hobsmith/project.toml".into(), format!("`[facts] {k}`: a name has letters, digits, `-` and `_`, and what it says holds no `{{{{`"));
             }
         }
+        if self.project.review.other_model {
+            for m in self.same_models() {
+                add("hobsmith/kinds.toml".into(), m);
+            }
+        }
         // Whatever is put together from parts and facts has to go together, whether a step uses it now or not.
         for (dir, whole) in [("hobsmith/templates", false), ("hobsmith/fragments", false), ("hobsmith/parts", true), (crate::skills::DIR, false)] {
             let mut files: Vec<PathBuf> = std::fs::read_dir(self.root.join(dir)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "md")).collect();
@@ -854,6 +870,39 @@ impl Config {
                     add(name, "a part holds no other part".into());
                 } else if let Err(e) = self.assemble(&text) {
                     add(name, format!("{e:#}"));
+                }
+            }
+        }
+        out
+    }
+
+    /// The steps that break `[review] other_model`: every profile that an author or a judge of a kind may get counts, those of
+    /// variants too. Models are compared by the names in profiles.toml.
+    fn same_models(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (name, k) in &self.kinds.kind {
+            let Some(g) = crate::workflow::graph_of(self, k) else { continue };
+            let models = |judges: bool| -> Vec<(String, String)> {
+                let mut found = Vec::new();
+                for (node, n) in g.node.iter().filter(|(_, n)| n.role.is_some() && (n.changes == Some(false)) == judges) {
+                    for p in n.profile.iter().chain(n.variants.iter().filter_map(|v| v.profile.as_ref())).filter_map(|p| self.profiles.profile.get(p)) {
+                        found.push((node.clone(), p.model.trim().to_string()));
+                    }
+                }
+                found
+            };
+            let authors = models(false);
+            for (node, m) in models(true) {
+                let why = if m.is_empty() {
+                    "names no model, so nobody can tell".to_string()
+                } else if let Some((a, _)) = authors.iter().find(|(_, theirs)| *theirs == m) {
+                    format!("judges with `{m}`, as its author `{a}` does")
+                } else {
+                    continue;
+                };
+                let said = format!("kind `{name}`: `{node}` {why}; project.toml asks for another model (`[review] other_model`)");
+                if !out.contains(&said) {
+                    out.push(said);
                 }
             }
         }

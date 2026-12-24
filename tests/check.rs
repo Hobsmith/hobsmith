@@ -118,3 +118,38 @@ fn a_namesake_does_not_get_the_state_of_another() {
     assert!(o.contains("is put aside in") && o.contains("no drive is running"), "{o}");
     assert!(!state.join("mark").exists() && t.path().join("state/hobsmith/demo.old-1/mark").is_file());
 }
+
+#[test]
+fn a_project_can_ask_that_nobody_judges_with_the_authors_model() {
+    let t = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).env("XDG_STATE_HOME", t.path().join("state")).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    };
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
+    run(&["init", "--name", "Judged", "--prefix", "JD"]);
+    let (project, profiles) = (t.path().join("hobsmith/project.toml"), t.path().join("hobsmith/profiles.toml"));
+    let was = std::fs::read_to_string(&profiles).unwrap();
+    let models = |author: &str, reviewer: &str| {
+        let (a, r) = was.split_at(was.find("[profile.reviewer]").unwrap());
+        std::fs::write(&profiles, format!("{}{}", a.replace("model = \"\"", &format!("model = \"{author}\"")), r.replace("model = \"\"", &format!("model = \"{reviewer}\"")))).unwrap();
+    };
+    models("one", "one");
+    let asked = "asks for another model";
+    assert!(run(&["check"]).contains("`one` also judges the results") && !run(&["check"]).contains(asked), "a warning");
+    std::fs::write(&project, std::fs::read_to_string(&project).unwrap() + "\n[review]\nother_model = true\n").unwrap();
+    let o = run(&["check"]);
+    assert!(o.contains("kind `model-work`: `review` judges with `one`, as its author `author` does"), "{o}");
+    assert!(run(&["drive"]).contains("the configuration has"), "nothing runs");
+    models("one", "");
+    assert!(run(&["check"]).contains("`review` names no model, so nobody can tell"));
+    models("one", "two");
+    assert!(!run(&["check"]).contains(asked), "{}", run(&["check"]));
+    // A variant that would judge with the author's model counts as well.
+    let kinds = t.path().join("hobsmith/kinds.toml");
+    let k = std::fs::read_to_string(&kinds).unwrap();
+    let at = "[kind.model-work.workflow.node.review]\n";
+    assert!(k.contains(at));
+    std::fs::write(&kinds, k.replace(at, &format!("{at}variants = [{{ when = {{ visit = \">=2\" }}, profile = \"author\" }}]\n"))).unwrap();
+    assert!(run(&["check"]).contains("`review` judges with `one`"), "{}", run(&["check"]));
+}

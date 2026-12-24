@@ -2,33 +2,28 @@
 type: TestCase
 id: TC-SMT-018
 name: "Verify independence of author and verifier"
-status: review
+status: active
 testLevel: L1
 verifies:
   - REQ-SMT-018
+sourceFile: repo:tests/check.rs
+testFunctions:
+  - function: "a_project_can_ask_that_nobody_judges_with_the_authors_model"
+    scenario: "A project can ask that nobody judges with the author's model"
 ---
 
-## Test Procedure
-
-Uses in-memory pipeline definitions and a fake agent adapter.
+The test is written in Rust and uses no model and no network. That each judge has a session and a clean copy of its own, and that a review which
+changes files does not count, is shown by the tests of the review in `tests/drive.rs`; planted faults and the proof without the change have tests there too.
 
 ```gherkin
-Feature: Independence
+Feature: A result is judged by someone else
 
-  Scenario: A pipeline where the verifier shares the author's profile is refused
-    Given a pipeline whose verifying step names the same agent profile as its authoring step
-    When Hobsmith loads the pipeline
-    Then it is refused and the error names both steps
-
-  Scenario: A verifying step runs in a separate session
-    Given a pipeline with an authoring step and a verifying step under different profiles
-    When the pipeline runs
-    Then the verifying step did not continue the authoring session
-    And the journal records the profile of the author and of the verifier
-
-  Scenario: The model family policy is applied
-    Given a policy that requires different model families
-    And a pipeline whose author and verifier profiles share a family
-    When Hobsmith loads the pipeline
-    Then it is refused
+  Scenario: A project can ask that nobody judges with the author's model
+    Given a kind whose author and reviewer use the same model
+    When the configuration is checked
+    Then Hobsmith warns, and runs it
+    When the project asks for another model
+    Then the step is named, and nothing runs
+    And the same holds for a variant of the step, and for a judge that names no model
+    And with another model it runs again
 ```
