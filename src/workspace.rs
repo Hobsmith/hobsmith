@@ -22,11 +22,48 @@ pub fn as_hobsmith(c: &mut Command) -> &mut Command {
 }
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    tame(dir)?;
     let out = as_hobsmith(&mut Command::new("git")).arg("-C").arg(dir).args(args).output().context("running git")?;
     if !out.status.success() {
         bail!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
+}
+
+/// Where the settings that a workspace's repository was made with are kept, beside the workspace and out of its agent's reach.
+fn settings_of(dir: &Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap_or_default().to_os_string();
+    name.push(".gitconfig");
+    dir.with_file_name(name)
+}
+
+/// Take back what an agent may have put into the repository of its workspace that git would run for whoever uses it next: hooks,
+/// filters and other commands in its settings (REQ-SMT-014). Hobsmith's own git runs outside the agent's sandbox. Any folder that
+/// is no workspace is left alone.
+fn tame(dir: &Path) -> Result<()> {
+    let Ok(settings) = std::fs::read(settings_of(dir)) else { return Ok(()) };
+    let own = dir.join(".git");
+    if !std::fs::symlink_metadata(&own).is_ok_and(|m| m.is_dir()) {
+        bail!("{} is no longer the repository that Hobsmith made: its .git was replaced", dir.display());
+    }
+    let put = |p: PathBuf| -> std::io::Result<()> {
+        // Not through a link: that would write or remove somewhere else.
+        match std::fs::symlink_metadata(&p) {
+            Ok(m) if m.is_dir() => std::fs::remove_dir_all(&p),
+            Ok(_) => std::fs::remove_file(&p),
+            Err(_) => Ok(()),
+        }
+    };
+    let config = own.join("config");
+    let same = std::fs::symlink_metadata(&config).is_ok_and(|m| m.is_file()) && std::fs::read(&config).is_ok_and(|c| c == settings);
+    if !same {
+        put(config.clone())?;
+        std::fs::write(&config, &settings)?;
+    }
+    for f in ["hooks", "config.worktree", "commondir", "info/attributes", "objects/info/alternates"] {
+        put(own.join(f)).with_context(|| format!("clearing {f} of {}", own.display()))?;
+    }
+    Ok(())
 }
 
 pub struct Workspace {
@@ -40,6 +77,7 @@ impl Workspace {
         if dir.exists() {
             std::fs::remove_dir_all(dir).with_context(|| format!("clearing {}", dir.display()))?;
         }
+        let _ = std::fs::remove_file(settings_of(dir));
         let base = git(repo, &["rev-parse", &format!("{base}^{{commit}}")])?;
         let out = Command::new("git").args(["clone", "--quiet", "--no-hardlinks"]).arg(repo).arg(dir).output()?;
         if !out.status.success() {
@@ -51,6 +89,7 @@ impl Workspace {
         let mut ex = std::fs::read_to_string(&exclude).unwrap_or_default();
         ex.push_str(&format!("\n/{HOBSMITH_DIR}/\n"));
         std::fs::write(&exclude, ex)?;
+        std::fs::copy(dir.join(".git/config"), settings_of(dir))?;
         Ok(Workspace { dir: dir.to_path_buf(), base })
     }
 
@@ -65,6 +104,7 @@ impl Workspace {
     /// Make the commit of record (ADR-SMT-009) on top of the base, whatever the agent committed.
     pub fn commit(&self, message: &str) -> Result<String> {
         git(&self.dir, &["add", "--all"])?;
+        // By now its settings are Hobsmith's again, for the plain call below as well.
         let tree = git(&self.dir, &["write-tree"])?;
         let out = Command::new("git")
             .arg("-C")
@@ -200,6 +240,42 @@ mod tests {
         let w: Vec<String> = writable.iter().map(|s| format!("\"{s}\"")).collect();
         let p: Vec<String> = protected.iter().map(|s| format!("\"{s}\"")).collect();
         toml::from_str(&format!("writable = [{}]\nprotected = [{}]\nplanner = \"x\"", w.join(","), p.join(","))).unwrap()
+    }
+
+    #[test]
+    fn nothing_that_an_agent_leaves_in_its_repository_is_run() {
+        let t = tempfile::tempdir().unwrap();
+        let (r, ran) = (t.path().join("r"), t.path().join("ran"));
+        std::fs::create_dir_all(&r).unwrap();
+        std::fs::create_dir_all(&ran).unwrap();
+        git(&r, &["init", "-q"]).unwrap();
+        std::fs::write(r.join("a"), "1").unwrap();
+        git(&r, &["add", "."]).unwrap();
+        git(&r, &["-c", "user.name=a", "-c", "user.email=a@a", "commit", "-qm", "x"]).unwrap();
+        let w = Workspace::create(&r, "HEAD", &t.path().join("work/PI-1")).unwrap();
+        let own = w.dir.join(".git");
+        let does = |what: &str| format!("touch {}", ran.join(what).display());
+        std::fs::create_dir_all(own.join("hooks")).unwrap();
+        for hook in ["post-checkout", "pre-push", "post-index-change", "reference-transaction", "post-merge"] {
+            let f = own.join("hooks").join(hook);
+            std::fs::write(&f, format!("#!/bin/sh\n{}\n", does(hook))).unwrap();
+            assert!(Command::new("chmod").arg("+x").arg(&f).status().unwrap().success());
+        }
+        let config = std::fs::read_to_string(own.join("config")).unwrap();
+        std::fs::write(own.join("config"), format!("{config}[filter \"x\"]\n\tclean = \"{}; cat\"\n[core]\n\tfsmonitor = \"{}\"\n[diff]\n\texternal = \"{}\"\n", does("filter"), does("fsmonitor"), does("diff"))).unwrap();
+        std::fs::write(w.dir.join(".gitattributes"), "* filter=x\n").unwrap();
+        std::fs::write(own.join("info/attributes"), "* filter=x\n").unwrap();
+        std::fs::write(w.dir.join("b"), "2").unwrap();
+        assert_eq!(w.changed_paths().unwrap(), [".gitattributes", "b"]);
+        let c = w.commit("m").unwrap();
+        w.publish(&r, &c, "hobsmith/PI-1").unwrap();
+        git(&w.dir, &["diff", &w.base, &c]).unwrap();
+        let left: Vec<_> = std::fs::read_dir(&ran).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert!(left.is_empty(), "{left:?} ran");
+        // A repository that was exchanged for another is not used.
+        std::fs::rename(&own, t.path().join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink(t.path().join("elsewhere"), &own).unwrap();
+        assert!(format!("{:#}", w.changed_paths().unwrap_err()).contains("its .git was replaced"));
     }
 
     #[test]
