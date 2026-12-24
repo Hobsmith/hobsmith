@@ -294,8 +294,9 @@ enum Cmd {
         #[arg(long)]
         now: bool,
     },
-    /// Drive one work item until it passes, is blocked or runs out of attempts. A passed result
-    /// is left on the branch `hobsmith/<id>` for review; Hobsmith does not merge it.
+    /// Drive one work item until it passes, is blocked or runs out of attempts. Its workflow says
+    /// what becomes of a passed result: `hobsmith:merge` merges it, `hobsmith:hold` leaves it on
+    /// the branch `hobsmith/<id>` for you.
     Run {
         /// The work item's id.
         item: String,

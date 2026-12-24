@@ -18,7 +18,7 @@ machine-readable output.
 | `hobsmith priority <item> <level>` | `low`, `medium`, `high`, or `urgent` (a running item makes way after its current step) |
 | `hobsmith web` | a page in the browser to follow the work and the agents, answer, accept, send back, set priorities and pause. The hob at its top asks when something needs you, works, winks when an item has passed, and sleeps |
 | `hobsmith pause`, `resume`, `stop` | let running items finish their current step, then wait, go on, or end the drive. `stop --now` cuts the step short |
-| `hobsmith run <item>` | drive one item until it passes, is blocked or runs out of attempts. It leaves a passed result on the branch `hobsmith/<id>` and does not merge |
+| `hobsmith run <item>` | drive one item until it passes, is blocked or runs out of attempts. Its workflow says what becomes of a passed result: `hobsmith:merge` merges it, `hobsmith:hold` leaves it on the branch `hobsmith/<id>` for you |
 | `hobsmith plan <goal>` | run one planning round for a goal |
 | `hobsmith approvals`, `allow`, `refuse` | the actions of plugins that wait for a person, and the answer |
 | `hobsmith plugins` | the plugins, what they bring, do and may touch, who signed them, and which are enabled |
