@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-057
 name: "Hobsmith shall take changed settings while it runs, without a restart and without losing work"
-status: draft
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:
