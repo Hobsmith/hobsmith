@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-056
 name: "A project shall see what its agents are told, write each rule once, and see what it is worth"
-status: draft
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

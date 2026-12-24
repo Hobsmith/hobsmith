@@ -2,7 +2,7 @@
 type: Requirement
 id: REQ-SMT-055
 name: "An agent shall be told what it needs by rules that the project can read and change"
-status: draft
+status: approved
 reqClass: derived
 reqDomain: software
 derivedFrom:

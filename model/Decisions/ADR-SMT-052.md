@@ -2,7 +2,7 @@
 type: ADR
 id: ADR-SMT-052
 name: "Skills and templates are built from parts, serve author and judge alike, and show what they are worth"
-status: proposed
+status: accepted
 ---
 
 ## Context
@@ -41,3 +41,7 @@ The rules stay what they are: matches and substitutions, no expressions, no code
 - **A template language** such as Jinja: loops and expressions would make of a brief a program that has to be tested. Not taken.
 - **Letting the model choose its skills** from a list: cheaper briefs, but what an agent does not know that it needs, it does not ask for. Listed skills do this already for what does not fit.
 - **Taking skills from elsewhere** in the format `SKILL.md`, which other tools use: useful, and a matter of its own; the head differs only in `for` and `when`.
+
+## Accepted
+
+By the owner on 24 December 2026 ("Yes to all"), to be built with 1 first and then 4.
