@@ -79,32 +79,22 @@ setup = ""                  # optional: a command run in the workspace before th
 
 [component.model]
 paths = ["model/**"]        # the files that belong to it
-rigour = "standard"         # which checks apply (a [rigour.*] table)
 # implements = "Qualified::Name"   optional: an architecture element it implements
 # containment = ["local"]          optional: only agents under these containment levels may work on a kind that may change it. It is
 #                                  about changing: any agent can read what is in its workspace
 
-# A check judges a result. `sort` is "command", "agent" or "person".
+# A check judges a result: any command.
 [check.model-valid]
-sort = "command"
 component = "model"
 run = "syscribe -m model validate"   # exit status 0 passes, anything else fails
 environment = "host"
 agent_may_run = true        # the agent's brief lists it, so the agent can run it too
 # reports = { "build/junit.xml" = "junit" }   optional: test reports the command writes, with their format: "junit", or
 #                             "libtest" with the file "-" for what `cargo test` prints
-
-[check.owner-review]
-sort = "person"             # waits for the owner
-
-[check.architecture-review]
-sort = "agent"
-profile = "reviewer"
-template = "templates/review.md"
-
-[rigour.standard]
-checks = ["model-valid"]
 ```
+
+Agents and people judge as steps of the workflow (topic `workflows`), and not as checks. Older files may have `rigour` and checks with `sort`, `profile` or `template`:
+they are read and do nothing, and `hobsmith check` says so.
 
 A check named by a node (`all = ["model-valid"]`, `command = "failure-rules"`, `evidence = [...]`)
 must exist here. Command checks run in a scratch clone of the result, so a check cannot change the

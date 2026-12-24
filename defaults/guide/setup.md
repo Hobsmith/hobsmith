@@ -57,7 +57,7 @@ installed (`claude`, `opencode`, `pi`, `agy`, `muse`)? Is a local model server r
    point the profile at them. Hobsmith does not verify that a model name exists.
 3. `components.toml`: the environments (tools and versions in `requires`; `hobsmith check` runs
    `<tool> --version` for each and fails if it is missing or older), the components (paths), the command
-   checks (`run`), the rigour levels. Test each `run` command by hand first, on the product as it is
+   checks (`run`). Test each `run` command by hand first, on the product as it is
    **now**: it must exit 0 on good code and non-zero on bad, and a gate must pass on the starting state.
    A test runner that exits non-zero when it finds no tests (`pytest` exits 5) fails every first item:
    make sure a test exists, or make the command tolerate none. A tool the command needs that is not a

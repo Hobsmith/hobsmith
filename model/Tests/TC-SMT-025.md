@@ -1,70 +1,33 @@
 ---
 type: TestCase
 id: TC-SMT-025
-name: "Verify declared checks: commands, checking agents and people"
-status: review
-testLevel: L1
+name: "Verify that checks are commands of the project, and that a new one counts when it is proved"
+status: active
+testLevel: L4
 verifies:
   - REQ-SMT-025
+sourceFile: repo:tests/drive.rs
+testFunctions:
+  - function: "a_mistake_that_reviews_found_twice_becomes_a_check"
+    scenario: "A check that an agent writes is proved before it counts"
+  - function: "a_change_that_no_check_looks_at_is_named_or_sent_back"
+    scenario: "A check runs for the files it is meant for"
 ---
 
-## Test Procedure
-
-Uses a project configuration with two components, a product-level check, and checks of all three
-sorts; a fake checking agent whose verdict and findings are set by the test.
+The tests are written in Rust and use no model and no network. That a check is left out when no file of its component changed is also tested in `tests/checks.rs`,
+and that settings which do nothing are named in `tests/check.rs`.
 
 ```gherkin
-Feature: Declared checks
+Feature: Checks are commands of the project
 
-  Scenario: A declared command is run in its declared environment
-    Given a check declared as an arbitrary command with an environment
-    When the check runs
-    Then that command was executed in that environment
-    And its exit status decided the verdict
+  Scenario: A check that an agent writes is proved before it counts
+    Given a mistake that reviews found in several results
+    When an agent writes a script that finds it
+    Then Hobsmith runs the script on the results that had the mistake and on those where it was mended
+    And only a script that tells them apart is merged and used
 
-  Scenario: Only affected components are checked, then the product
-    Given a diff that touches one of two components
-    When the checks are selected
-    Then the touched component's checks run
-    And the other component's checks do not
-    And the product-level check runs last
-
-  Scenario: A checking agent sees the commit of record, under another profile
-    Given a gate with a checking agent
-    When the check runs
-    Then the checking agent ran under a profile different from the author's, in its own session
-    And it was given the commit of record and not the author's workspace
-
-  Scenario: A checking agent can fail a gate alone
-    Given a gate with a passing command check and a checking agent that reports a defect
-    When the gate is judged
-    Then the gate fails
-    And the next attempt's brief contains the agent's findings
-
-  Scenario: A checking agent cannot pass a gate alone
-    Given a gate whose only check is a checking agent that passes
-    When the pipeline is loaded
-    Then it is refused, because no command or person can pass the gate
-
-  Scenario: The working agent is told which checks it may run
-    Given two checks, one declared as runnable by the working agent
-    When the brief is built
-    Then it lists that check and not the other
-
-  Scenario: A failed command check is run again
-    Given a command check that fails once and then passes on the same commit
-    When the attempt is judged
-    Then the check is reported as unreliable
-    And its failure is not counted against the attempt
-
-  Scenario: A consistently failing check fails the attempt
-    Given a command check that fails twice on the same commit
-    When the attempt is judged
-    Then the attempt is failed
-
-  Scenario: A new check does not judge the work that added it
-    Given a work item whose result adds a check definition
-    When that work item is judged
-    Then the new check was not among the checks run
-    And the new check is not used for other work until its approval is recorded
+  Scenario: A check runs for the files it is meant for
+    Given a check for one part of the project
+    When a result changes files of another part
+    Then the check does not look at these, and that is said
 ```

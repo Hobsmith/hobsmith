@@ -58,7 +58,7 @@ the graph leads to the node `person`.
   model/                    the Syscribe model (path set in project.toml)
   hobsmith/
     project.toml            product name, model path, id prefix, references, drive and owner settings
-    components.toml         environments, components, checks, rigour levels
+    components.toml         environments, components, checks
     kinds.toml              task kinds, their workflows, roles that may be asked
     profiles.toml           containment, ecosystems, agent profiles
     templates/*.md          briefs

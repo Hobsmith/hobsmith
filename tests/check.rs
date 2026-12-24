@@ -224,6 +224,24 @@ fn a_kind_is_worked_on_only_under_the_levels_that_it_allows() {
 }
 
 #[test]
+fn settings_that_do_nothing_are_named_and_break_nothing() {
+    let t = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).args(args).current_dir(t.path()).env("XDG_STATE_HOME", t.path().join("state")).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    };
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
+    run(&["init", "--name", "Idle", "--prefix", "ID", "--agent", "opencode"]);
+    assert!(!run(&["check"]).contains("does nothing"), "{}", run(&["check"]));
+    let f = t.path().join("hobsmith/components.toml");
+    let was = std::fs::read_to_string(&f).unwrap().replace("[component.model]\n", "[component.model]\nrigour = \"standard\"\n");
+    std::fs::write(&f, was + "\n[check.owner-review]\nsort = \"person\"\n\n[check.old]\nsort = \"command\"\nrun = \"true\"\n\n[rigour.standard]\nchecks = [\"model-valid\"]\n").unwrap();
+    let o = run(&["check"]);
+    assert!(o.contains("check `owner-review` with `sort = \"person\"` does nothing") && o.contains("`rigour` does nothing") && !o.contains("components.toml: check `old`"), "{o}");
+    assert!(!o.contains("FAIL  hobsmith/components.toml"), "{o}");
+}
+
+#[test]
 fn a_new_project_works_with_the_agent_that_is_here() {
     let t = tempfile::tempdir().unwrap();
     let (at, home) = (t.path().join("my-web-shop"), t.path().join("home"));

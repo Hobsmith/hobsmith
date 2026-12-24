@@ -4,10 +4,8 @@ requires = { syscribe = ">=0.67.0" }
 
 [component.model]
 paths = ["model/**"]
-rigour = "standard"
 
 [check.model-valid]
-sort = "command"
 component = "model"
 run = "syscribe -m model validate"
 environment = "host"
@@ -17,16 +15,11 @@ agent_may_run = true
 # without a result, which points at the agent or its service rather than the item; otherwise
 # `defer` to the split agent.
 [check.failure-rules]
-sort = "command"
 run = "sh hobsmith/rules/failure-rules.sh"
 environment = "host"
 
 # Scripts against mistakes that reviews found more than once (ADR-SMT-042).
 [check.known-mistakes]
-sort = "command"
 run = "test ! -f hobsmith/rules/known-mistakes.sh || sh hobsmith/rules/known-mistakes.sh"
 environment = "host"
 agent_may_run = true
-
-[rigour.standard]
-checks = ["model-valid"]

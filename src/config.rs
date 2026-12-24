@@ -224,9 +224,10 @@ pub struct Component {
     pub containment: Option<Vec<String>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CheckSort {
+    #[default]
     Command,
     Agent,
     Person,
@@ -235,6 +236,8 @@ pub enum CheckSort {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
+    /// Only commands are checks (REQ-SMT-025). The others are read for files of before, and do nothing.
+    #[serde(default)]
     pub sort: CheckSort,
     #[serde(default)]
     pub component: Option<String>,
@@ -782,6 +785,15 @@ impl Config {
                 out.push(Problem { file: e.id.clone(), message: format!("asks to write {}, which its kind `{name}` may not: an attempt that does is refused; change `writes`, or `writable` in kinds.toml", never.join(", ")) });
             }
         }
+        // What was read and never did anything (REQ-SMT-025). Files of before stay valid.
+        let c = &self.components;
+        let idle: Vec<String> = c.check.iter().filter(|(_, x)| x.sort != CheckSort::Command).map(|(n, x)| format!("check `{n}` with `sort = \"{}\"`", if x.sort == CheckSort::Agent { "agent" } else { "person" })).collect();
+        if !idle.is_empty() {
+            out.push(Problem { file: "hobsmith/components.toml".into(), message: format!("{} does nothing: agents and people judge as steps of the workflow; it can go", idle.join(", ")) });
+        }
+        if !c.rigour.is_empty() || c.component.values().any(|x| x.rigour.is_some()) {
+            out.push(Problem { file: "hobsmith/components.toml".into(), message: "`rigour` does nothing: a step of the workflow names its checks; the lines can go".into() });
+        }
         // The steps that judge with the author's model: one line for each model, however many they are.
         let mut same: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for item in crate::priority::misplaced(&crate::gaps::elements(&self.model_dir())) {
@@ -1167,10 +1179,6 @@ impl Config {
 
         let c = &self.components;
         for (name, comp) in &c.component {
-            if let Some(r) = &comp.rigour
-                && !c.rigour.contains_key(r) {
-                    add("components.toml", format!("component `{name}` names rigour `{r}`, which is not defined"));
-                }
             for p in &comp.paths {
                 if globset::Glob::new(p).is_err() {
                     add("components.toml", format!("component `{name}` has an invalid path pattern `{p}`"));
@@ -1191,27 +1199,9 @@ impl Config {
                 CheckSort::Command if check.run.as_deref().unwrap_or("").trim().is_empty() => {
                     add("components.toml", format!("command check `{name}` has no `run` command"));
                 }
-                CheckSort::Agent => {
-                    match &check.profile {
-                        None => add("components.toml", format!("agent check `{name}` has no `profile`")),
-                        Some(p) if !self.profiles.profile.contains_key(p) => {
-                            add("components.toml", format!("agent check `{name}` names profile `{p}`, which is not defined"))
-                        }
-                        _ => {}
-                    }
-                    self.check_template(&mut add, "components.toml", &format!("agent check `{name}`"), check.template.as_deref(), true);
-                }
                 _ => {}
             }
         }
-        for (name, r) in &c.rigour {
-            for ch in &r.checks {
-                if !c.check.contains_key(ch) {
-                    add("components.toml", format!("rigour `{name}` names check `{ch}`, which is not defined"));
-                }
-            }
-        }
-
         for (name, role) in &self.kinds.role {
             let what = format!("role `{name}`");
             if !self.profiles.profile.contains_key(&role.profile) {
