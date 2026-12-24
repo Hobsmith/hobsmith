@@ -2109,6 +2109,33 @@ grep -c 'in this one folder' .hobsmith/brief.md >> $FAKE/told; ls build >> $FAKE
 }
 
 #[test]
+fn a_result_that_no_longer_fits_is_brought_up_and_its_author_settles_the_conflicts() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    p.script("author", r#"f=model/Requirements/REQ-DM-001.md
+if [ $N = 1 ]; then sed -i 's/do a thing\./do a thing twice./' $f; else cp $f $FAKE/both; cp README.md $FAKE/readme; cp .hobsmith/brief.md $FAKE/told
+sed -i '/^<<<<<<<\|^=======\|^>>>>>>>/d; /do a thing fast\./d; s/do a thing twice\./do a thing twice and fast./' $f; fi; finish"#);
+    p.script("reviewer", r#"[ $N = 1 ] && judge owner || judge pass"#);
+    p.run(&["drive"]);
+    assert!(p.git(&["branch", "--list", "hobsmith/PI-DM-010"]).contains("PI-DM-010"), "{}", p.log());
+    // Meanwhile the same line changes on the branch, and something else that the author has to know.
+    let f = p.root().join("model/Requirements/REQ-DM-001.md");
+    std::fs::write(&f, std::fs::read_to_string(&f).unwrap().replace("do a thing.", "do a thing fast.")).unwrap();
+    std::fs::write(p.root().join("README.md"), "What was decided since.\n").unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "other work"]);
+    assert!(p.run(&["send-back", "PI-DM-010", "Twice is right.", "--by", "ann"]).status.success(), "{}", p.log());
+    let o = text(&p.run(&["drive"]));
+    let read = |n: &str| std::fs::read_to_string(p.path(&format!("fake/{n}"))).unwrap_or_else(|_| panic!("{o}"));
+    assert!(o.contains("in model/Requirements/REQ-DM-001.md; its author settles that first"), "{o}");
+    assert!(read("both").contains("<<<<<<<") && read("both").contains("thing fast.") && read("both").contains("thing twice."), "{}", read("both"));
+    assert!(read("readme").contains("decided since") && read("told").contains("Twice is right.") && read("told").contains("do not fetch or rebase"), "{}", read("told"));
+    assert!(p.requirements().contains("do a thing twice and fast.") && done(&p.root(), "PI-DM-010"), "{o}\n{}", p.requirements());
+}
+
+#[test]
 fn a_note_reaches_an_item_that_is_worked_on() {
     if !have_syscribe() {
         return;

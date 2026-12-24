@@ -535,8 +535,17 @@ impl Run<'_> {
         // The result is at a hidden ref, which a clone does not bring.
         git(&w.dir, &["fetch", "--quiet", &self.root.display().to_string(), &result_ref(&self.item)])?;
         if git(&w.dir, &["merge", "--no-commit", "--no-ff", "--quiet", &current]).is_err() && !crate::merge::settle_claims(&w.dir, &self.cfg.project.product.model)? {
-            self.say("its result conflicts with what was merged since; it goes on where it was");
-            return Ok(());
+            // Left on the old branch its author would miss what was decided since, and try to fetch it by hand.
+            let files = self.conflicts_for_the_author(&w)?;
+            if !files.is_empty() {
+                self.say(&format!("its result conflicts with what was merged since, in {}; its author settles that first", files.join(", ")));
+                self.walk.partial = true;
+                self.walk.gate_passed = None;
+                self.walk.digest.push_str(&format!(
+                    "\nOther work was merged since your result was made. Your workspace holds both, merged where git could; do not fetch or rebase anything yourself. They conflict in: {}. Resolve each conflict first (look for `<<<<<<<` markers; a file that one side deleted has none) and keep what both sides meant.\n",
+                    files.join(", ")
+                ));
+            }
         }
         let _ = git(&w.dir, &["merge", "--quit"]);
         self.walk.base = head;
@@ -544,6 +553,23 @@ impl Run<'_> {
         self.keep(&w, "brought up to the product's branch (provisional)")?;
         self.save();
         Ok(())
+    }
+
+    /// After a merge that stopped: what is Hobsmith's own to settle is settled, a file that the author may not change is taken as it is on the
+    /// product's branch, and the rest is given, staged with its markers, for the author.
+    fn conflicts_for_the_author(&self, w: &Workspace) -> Result<Vec<String>> {
+        let _ = crate::merge::settle_claims(&w.dir, &self.cfg.project.product.model);
+        let mut open = Vec::new();
+        for f in git(&w.dir, &["diff", "--name-only", "--diff-filter=U"])?.lines().map(str::to_string) {
+            if scope_breaches(self.kind, std::slice::from_ref(&f))?.is_empty() {
+                open.push(f);
+            } else if git(&w.dir, &["checkout", "--quiet", "--ours", "--", &f]).is_err() {
+                // It is not on the branch any more.
+                let _ = std::fs::remove_file(w.dir.join(&f));
+            }
+        }
+        git(&w.dir, &["add", "--all"])?;
+        Ok(open)
     }
 
     /// Keep what an author had written when its run was cut short, unless it broke its scope.
@@ -1548,9 +1574,7 @@ impl Run<'_> {
         let w = Workspace::open(self.cfg, &self.root, &head, &self.item)?;
         // It stops at the conflicts, as expected.
         let _ = git(&w.dir, &["merge", "--no-commit", "--no-ff", "--quiet", commit]);
-        // What is Hobsmith's own to settle is not left to the author, who may not even change it.
-        let _ = crate::merge::settle_claims(&w.dir, &self.cfg.project.product.model);
-        git(&w.dir, &["add", "--all"])?;
+        self.conflicts_for_the_author(&w)?;
         let _ = git(&w.dir, &["merge", "--quit"]);
         self.walk.base = head;
         self.walk.highest = crate::ids::highest_in_use(&self.cfg.model_dir(), &self.cfg.project.product.id_prefix);
