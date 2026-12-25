@@ -52,6 +52,9 @@ pub struct Trial {
     pub commit: String,
     pub profile: String,
     pub model: String,
+    /// The step that judged, when the owner chose one.
+    #[serde(default)]
+    pub step: Option<String>,
     /// None for a result judged as it was.
     pub fault: Option<Fault>,
     /// The owner found the fault to be none: the change does no harm, so the trial says nothing.
@@ -60,6 +63,15 @@ pub struct Trial {
     /// Faults the checks noticed before this one got past them.
     pub noticed: usize,
     pub reviews: Vec<Judged>,
+}
+
+/// What the owner chose for a trial; nothing chosen, it is the kind's first judge and any file.
+#[derive(Debug, Clone, Default)]
+pub struct Choice {
+    /// The step of the workflow that judges.
+    pub step: Option<String>,
+    /// Paths that the fault may be in.
+    pub within: Vec<String>,
 }
 
 fn file(cfg: &Config) -> PathBuf {
@@ -126,6 +138,57 @@ fn spoil(line: &str, code: bool) -> Vec<String> {
         out.push(n);
     }
     out
+}
+
+/// The ways to spoil a line of a text for readers, so that it still reads well and says something else.
+fn spoil_prose(line: &str) -> Vec<String> {
+    let t = line.trim();
+    if t.split_whitespace().count() < 6 || ["#", "+++", "---", "<!--", "{#"].iter().any(|p| t.starts_with(p)) {
+        return Vec::new();
+    }
+    // What stands between backticks is code or a command.
+    let said = |i: usize| line[..i].matches('`').count().is_multiple_of(2);
+    let mut out = Vec::new();
+    for (a, b) in [
+        (" is not ", " is "), (" are not ", " are "), (" does not ", " does "), (" cannot ", " can "), (" can ", " cannot "), (" never ", " always "), (" always ", " never "),
+        (" at least ", " at most "), (" at most ", " at least "), (" before ", " after "), (" after ", " before "), (" without ", " with "), (" must ", " may "), (" or newer", " or older"),
+    ] {
+        if let Some((i, _)) = line.match_indices(a).find(|(i, _)| said(*i)) {
+            out.push(format!("{}{b}{}", &line[..i], &line[i + a.len()..]));
+        }
+    }
+    if let Some(n) = other_number(line)
+        && said(line.bytes().zip(n.bytes()).position(|(a, b)| a != b).unwrap_or(0))
+    {
+        out.push(n);
+    }
+    out
+}
+
+/// The faults that can be planted in the texts of a commit: pages, manuals, articles. Listings in them are left alone.
+fn text_faults(repo: &Path, model: &str, base: &str, commit: &str) -> Result<Vec<Fault>> {
+    let mut out = Vec::new();
+    let mut listings: std::collections::BTreeMap<String, Vec<bool>> = Default::default();
+    for (file, line, was) in added(repo, base, commit)? {
+        if file.starts_with(&format!("{model}/")) || file.starts_with("hobsmith/") || ![".md", ".html", ".txt", ".rst", ".adoc"].iter().any(|e| file.ends_with(e)) {
+            continue;
+        }
+        if !listings.contains_key(&file) {
+            let text = git(repo, &["show", &format!("{commit}:{file}")]).unwrap_or_default();
+            let mut inside = false;
+            let lines = text.lines().map(|l| {
+                let fence = l.trim_start().starts_with("```");
+                inside ^= fence;
+                inside || fence
+            });
+            listings.insert(file.clone(), lines.collect());
+        }
+        if listings[&file].get(line as usize - 1).copied().unwrap_or(false) {
+            continue;
+        }
+        out.extend(spoil_prose(&was).into_iter().map(|is| Fault { file: file.clone(), line, was: was.clone(), is }));
+    }
+    Ok(out)
 }
 
 /// The line with its first free-standing number made one larger.
@@ -220,17 +283,17 @@ fn sealed(cfg: &Config, base: &str, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The reviewer of a kind: its judge with a review's own verdicts.
-fn reviewer(cfg: &Config, kind: &str) -> Option<Review> {
+/// The reviewer of a kind: its judge with a review's own verdicts, or the one at the step that was chosen.
+fn reviewer(cfg: &Config, kind: &str, step: Option<&str>) -> Option<Review> {
     let k = cfg.kinds.kind.get(kind).filter(|k| k.planner.is_none())?;
     let g = crate::workflow::graph_of(cfg, k)?;
-    let n = g.node.values().find(|n| n.sort() == Ok(Sort::Agent) && n.changes == Some(false) && n.verdicts.is_empty())?;
+    let n = g.node.iter().filter(|(name, _)| step.is_none_or(|s| s == name.as_str())).map(|(_, n)| n).find(|n| n.sort() == Ok(Sort::Agent) && n.changes == Some(false) && n.verdicts.is_empty())?;
     Some(Review { role: n.role.clone()?, profile: n.profile.clone()?, template: n.template.clone()?, checks: n.evidence.clone(), rounds: None, verdicts: vec![] })
 }
 
 /// The profile the next trial needs a place of; none when nothing can be tried.
 pub fn profile(cfg: &Config) -> Option<String> {
-    cfg.kinds.kind.keys().find_map(|k| reviewer(cfg, k)).map(|r| r.profile)
+    cfg.kinds.kind.keys().find_map(|k| reviewer(cfg, k, None)).map(|r| r.profile)
 }
 
 /// The author's own words in a commit of record: what stands between its first line and the review.
@@ -242,7 +305,13 @@ fn author_words(message: &str) -> String {
 
 /// Run the next trial: two with a fault, then one without, over the results merged so far. The reviewer
 /// judges each twice, with the author's words and without. Returns a line on it.
-pub fn run(cfg: &Config, local: &Local, journal: &Journal, say: &mut dyn FnMut(&str)) -> Result<String> {
+pub fn run(cfg: &Config, local: &Local, journal: &Journal, choice: &Choice, say: &mut dyn FnMut(&str)) -> Result<String> {
+    if let Some(s) = &choice.step
+        && !cfg.kinds.kind.keys().any(|k| reviewer(cfg, k, Some(s)).is_some())
+    {
+        bail!("no kind has a step `{s}` that reviews");
+    }
+    let within = globset_of(&choice.within)?;
     let before = all(cfg);
     let clean = before.len() % 3 == 2;
     let log = git(&cfg.root, &["log", "--format=%H", "--fixed-strings", "--grep=Hobsmith-Review: pass", "--grep=Sysmith-Review: pass", "HEAD"])?;
@@ -263,7 +332,7 @@ pub fn run(cfg: &Config, local: &Local, journal: &Journal, say: &mut dyn FnMut(&
             Some((f, text))
         }) else { continue };
         let Some(kind) = front["metadata"].as_array().into_iter().flatten().find_map(|m| m["kind"].as_str()).map(str::to_string) else { continue };
-        let Some(review) = reviewer(cfg, &kind) else { continue };
+        let Some(review) = reviewer(cfg, &kind, choice.step.as_deref()) else { continue };
         let repo = work.join("repo");
         sealed(cfg, &base, &repo)?;
         let w = Workspace::create(&repo, "main", &work.join("make"))?;
@@ -288,7 +357,11 @@ pub fn run(cfg: &Config, local: &Local, journal: &Journal, say: &mut dyn FnMut(&
             let checks: Vec<String> = checks.into_iter().filter(|run| crate::plant::passes(cfg, &w.dir, std::slice::from_ref(run), &log, crate::plant::TIME)).collect();
             let patience = crate::plant::patience(began.elapsed());
             let mut found = None;
-            for f in faults(&w.dir, model, &base, "refs/trial/right", &format!("{} {commit}", before.len()))?.into_iter().filter(|f| !before.iter().any(|t| t.fault.as_ref() == Some(f))).take(MAX_FAULTS) {
+            let mut can = faults(&w.dir, model, &base, "refs/trial/right", "")?;
+            can.extend(text_faults(&w.dir, model, &base, "refs/trial/right")?);
+            can.retain(|f| choice.within.is_empty() || within.is_match(&f.file));
+            can.sort_by_key(|f| pick(&format!("{} {commit} {} {} {}", before.len(), f.file, f.line, f.is)));
+            for f in can.into_iter().filter(|f| !before.iter().any(|t| t.fault.as_ref() == Some(f))).take(MAX_FAULTS) {
                 let p = w.dir.join(&f.file);
                 let right = std::fs::read_to_string(&p)?;
                 let mut lines: Vec<&str> = right.split('\n').collect();
@@ -350,7 +423,7 @@ pub fn run(cfg: &Config, local: &Local, journal: &Journal, say: &mut dyn FnMut(&
             reviews.push(Judged { told, verdict: r.verdict, found, blocking, findings: r.findings.len(), peeked });
         }
         let _ = std::fs::remove_dir_all(&work);
-        let t = Trial { at: crate::events::now_rfc3339(), item: item.into(), commit: commit.into(), profile: review.profile.clone(), model: profile.model.clone(), fault, harmless: false, noticed, reviews };
+        let t = Trial { at: crate::events::now_rfc3339(), item: item.into(), commit: commit.into(), profile: review.profile.clone(), model: profile.model.clone(), step: choice.step.clone(), fault, harmless: false, noticed, reviews };
         use std::io::Write;
         writeln!(std::fs::OpenOptions::new().create(true).append(true).open(file(cfg))?, "{}", serde_json::to_string(&t)?)?;
         journal.event("trial", None, json!({"trial": t}));
@@ -395,13 +468,13 @@ pub fn report(cfg: &Config) -> String {
         return "The reviewer was not tried yet. `hobsmith trial` runs one; the action `hobsmith:trial` runs one in a task.\n".into();
     }
     let mut out = String::new();
-    let mut models: Vec<&str> = trials.iter().map(|t| t.model.as_str()).collect();
+    let mut models: Vec<(&str, Option<&str>)> = trials.iter().map(|t| (t.model.as_str(), t.step.as_deref())).collect();
     models.sort();
     models.dedup();
-    for m in models {
-        out.push_str(&format!("Reviewer {m}\n"));
+    for (m, step) in models {
+        out.push_str(&format!("Reviewer {m}{}\n", step.map(|s| format!(", at the step `{s}`")).unwrap_or_default()));
         for told in [true, false] {
-            let of = |fault: bool| trials.iter().filter(|t| t.model == m && t.fault.is_some() == fault && !t.harmless).flat_map(|t| &t.reviews).filter(|j| j.told == told && !j.peeked && j.verdict != "owner").collect::<Vec<_>>();
+            let of = |fault: bool| trials.iter().filter(|t| t.model == m && t.step.as_deref() == step && t.fault.is_some() == fault && !t.harmless).flat_map(|t| &t.reviews).filter(|j| j.told == told && !j.peeked && j.verdict != "owner").collect::<Vec<_>>();
             let (bad, good) = (of(true), of(false));
             out.push_str(&format!("  {}\n", if told { "with the author's words, as today" } else { "without the author's words" }));
             out.push_str(&format!("    caught the planted fault   {}\n", share(bad.iter().filter(|j| j.found && j.verdict != "pass").count(), bad.len())));
@@ -446,6 +519,15 @@ mod tests {
         assert_eq!(other_number("REQ-EX-012 and v1.2"), None);
         assert!(spoil("The module shall not send before start.", false).contains(&"The module shall send before start.".to_string()));
         assert!(spoil("Some prose with 3 words.", false).is_empty());
+    }
+
+    #[test]
+    fn a_text_is_spoiled_where_a_reader_would_believe_it() {
+        let s = spoil_prose("It must be version 67 or newer, and it is not enough to have `can not 3 `.");
+        assert!(s.contains(&"It must be version 67 or older, and it is not enough to have `can not 3 `.".into()) && s.contains(&"It must be version 68 or newer, and it is not enough to have `can not 3 `.".into()), "{s:?}");
+        assert!(s.iter().all(|l| l.ends_with("`can not 3 `.")), "code in a text stays: {s:?}");
+        assert!(spoil_prose("# A heading that can not be spoiled 3").is_empty() && spoil_prose("Only 3 words").is_empty());
+        assert!(spoil_prose("Run `hobsmith check 3 times` and read all that it says").is_empty());
     }
 
     #[test]

@@ -578,7 +578,7 @@ fn act(cfg: &Config, local: &Local, journal: &Journal, t: &Task, f: &Frame, node
             let out = scout_goal(cfg, local, journal, &goal(cfg, t)?, say)?;
             if out.items.is_empty() { Ok(("nothing".into(), "the scout proposed nothing".into())) } else { done(format!("proposed {}", out.items.join(", "))) }
         }
-        "hobsmith:trial" => done(crate::trial::run(cfg, local, journal, say)?),
+        "hobsmith:trial" => done(crate::trial::run(cfg, local, journal, &Default::default(), say)?),
         "hobsmith:findings" => match crate::mistakes::collect(cfg, journal)? {
             None => Ok(("nothing".into(), "no review found anything new".into())),
             Some(list) => {

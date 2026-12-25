@@ -524,7 +524,9 @@ held for you (`hobsmith accept`), since all work has to pass the script from the
 not notice, and lets the kind's reviewer judge it as it judges any result; every third trial has no fault. Each is judged twice,
 with the author's own words and without. The copy holds nothing of the right version. `hobsmith trial --report` says how often
 the reviewer caught the fault, passed it, or refused a good result, and lists the faults that got through, which often show a
-missing test. A trial takes two reviews, so give it the hours when nobody waits:
+missing test. In code and in the model a fault is a small slip; in a text for readers, a number off by one or a statement turned round.
+Where a workflow has several judges, `hobsmith trial --step facts --in 'site/**'` says which one is tried and where the fault may be.
+A trial takes two reviews, so give it the hours when nobody waits:
 
 ```toml
 [task.try-the-reviewer.workflow]

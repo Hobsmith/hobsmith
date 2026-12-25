@@ -170,6 +170,12 @@ enum Cmd {
         /// Strike out the trial of this number in the report: its fault does no harm.
         #[arg(long)]
         harmless: Option<usize>,
+        /// The step of the workflow that is tried, such as `review`; the first that reviews, if not given.
+        #[arg(long)]
+        step: Option<String>,
+        /// Plant the fault only in files under this path or pattern, such as `docs/**`; may be given more than once.
+        #[arg(long = "in", value_name = "PATTERN")]
+        within: Vec<String>,
     },
     /// Compare elements of the model with the text they cite
     ///
@@ -574,7 +580,7 @@ fn run(cli: &Cli) -> Result<i32> {
                 }
             }
         }
-        Cmd::Trial { report, harmless } => {
+        Cmd::Trial { report, harmless, step, within } => {
             let cfg = load_checked(&here)?;
             if let Some(n) = harmless {
                 control::refuse_agents()?;
@@ -582,7 +588,7 @@ fn run(cli: &Cli) -> Result<i32> {
             } else if !*report {
                 let journal = Journal::open(&cfg.journal_path())?;
                 let _lock = take_product(&cfg, &journal, cli.json)?;
-                eprintln!("{}\n", hobsmith::trial::run(&cfg, &local::load()?, &journal, &mut |m| eprintln!("{m}"))?);
+                eprintln!("{}\n", hobsmith::trial::run(&cfg, &local::load()?, &journal, &hobsmith::trial::Choice { step: step.clone(), within: within.clone() }, &mut |m| eprintln!("{m}"))?);
             }
             if cli.json {
                 println!("{}", json!({"shape": SHAPE, "trials": hobsmith::trial::all(&cfg)}));
