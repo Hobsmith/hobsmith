@@ -358,7 +358,8 @@ impl Health {
             .map(|p| format!("plan      {}  {}: {} of {} test cases pass{}{}", p.id, p.verdict, p.pass, p.cases, if p.fail > 0 { format!(", {} fail", p.fail) } else { String::new() }, if p.pass + p.fail < p.cases { format!(", {} without a result", p.cases - p.pass - p.fail) } else { String::new() }))
             .collect();
         if !self.asked.is_empty() {
-            out.push(format!("asked     {} on finished items, still open", self.asked.join(", ")));
+            let n = self.asked.len();
+            out.push(format!("asked     {n} open question{} on finished items; no work waits for {}: `hobsmith web` shows {}", if n == 1 { "" } else { "s" }, if n == 1 { "it" } else { "them" }, if n == 1 { "it" } else { "them" }));
         }
         if self.drafts > 0 {
             out.push(format!("approve   {} of {} requirements are drafts", self.drafts, self.requirements));
@@ -397,7 +398,7 @@ mod tests {
     #[test]
     fn health_says_what_no_item_shows() {
         let h = Health { plans: vec![Plan { id: "TP-1".into(), name: "n".into(), verdict: "incomplete".into(), cases: 5, pass: 2, fail: 1 }], asked: vec!["PI-1#Q1".into()], drafts: 3, requirements: 4, warnings: [("W613".to_string(), 5), ("W007".to_string(), 1)].into(), more: 2 };
-        assert_eq!(h.lines(), ["plan      TP-1  incomplete: 2 of 5 test cases pass, 1 fail, 2 without a result", "asked     PI-1#Q1 on finished items, still open", "approve   3 of 4 requirements are drafts", "warnings  6 of Syscribe, 2 more than a week ago or when first seen: W613 5, W007 1"]);
+        assert_eq!(h.lines(), ["plan      TP-1  incomplete: 2 of 5 test cases pass, 1 fail, 2 without a result", "asked     1 open question on finished items; no work waits for it: `hobsmith web` shows it", "approve   3 of 4 requirements are drafts", "warnings  6 of Syscribe, 2 more than a week ago or when first seen: W613 5, W007 1"]);
         assert!(Health::default().lines().is_empty());
     }
 }

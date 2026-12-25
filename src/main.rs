@@ -51,7 +51,9 @@ enum PluginCmd {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Set a project up here, with the coding agent that is on this machine. Never overwrites a file.
+    /// Set a project up in this folder, with the coding agent that is on this machine
+    ///
+    /// Never overwrites a file.
     Init {
         /// The project's name; the folder's, if not given.
         #[arg(long)]
@@ -63,7 +65,9 @@ enum Cmd {
         #[arg(long)]
         agent: Option<String>,
     },
-    /// Print the manual an LLM or a person can learn the tool from (ADR-SMT-032): the topics, one topic, or `all`; or write it as files with `--out`. Needs no product.
+    /// Print the manual: its topics, one topic, or `all`
+    ///
+    /// Written for a person and for an AI assistant (ADR-SMT-032). With `--out` it is written as files. Needs no product.
     Guide {
         /// A topic, or `all`. Without one, the list of topics.
         topic: Option<String>,
@@ -71,18 +75,22 @@ enum Cmd {
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    /// Check the layout, the configuration and the external tools.
+    /// Check the settings, the tools and the agents
     Check,
-    /// Print the workflow graph of a kind (ADR-SMT-028): its own, or the default built from its
-    /// older settings, as TOML to put under `[kind.<kind>.workflow]`.
+    /// Print the workflow of a kind of work
+    ///
+    /// Its own, or the default built from its older settings, as TOML to put under `[kind.<kind>.workflow]` (ADR-SMT-028).
     Graph {
         /// The kind's name.
         kind: String,
     },
-    /// Report what Hobsmith would do next and why the rest cannot start. Changes nothing.
+    /// Say what would start next, and why the rest cannot
+    ///
+    /// Changes nothing.
     Next,
-    /// Watch what Hobsmith does as it happens (ADR-SMT-030): a text view, or with --json a snapshot
-    /// followed by every event as JSON lines, or with --serve a read-only HTTP server for a viewer.
+    /// Follow what happens, in the terminal
+    ///
+    /// With --json a snapshot followed by every event as JSON lines, or with --serve a read-only HTTP server for a viewer (ADR-SMT-030).
     Watch {
         /// Print the snapshot only, and end.
         #[arg(long)]
@@ -100,22 +108,26 @@ enum Cmd {
         #[arg(long)]
         page: Option<PathBuf>,
     },
-    /// What an agent did in an item's attempts, from the event stream: tools, text and tokens.
+    /// Show what an agent did on an item: tools, text and tokens
     Log {
         item: String,
         /// Keep following the stream.
         #[arg(long)]
         follow: bool,
     },
-    /// What the skills are worth: how often each was given, and how often the work made with it had to be done again.
+    /// Show how often each skill was given, and how often the work had to be done again
     Skills,
-    /// The brief that an item's agent would get now, and why each part is in it. Nothing runs.
+    /// Show what an item's agent would be told now, and why
+    ///
+    /// Nothing runs.
     Brief {
         item: String,
         /// The step of the item's workflow; without it, the one that comes next.
         step: Option<String>,
     },
-    /// An item's runs from the event stream: the nodes it walked, attempts, checks and reviews.
+    /// Show an item's way: steps, attempts, checks and reviews
+    ///
+    /// And what its last review found.
     History { item: String },
     /// Internal: the byte bridge used inside a sandbox (`tcp <addr> <socket>` or `unix <socket> <addr>`).
     #[command(hide = true)]
@@ -126,26 +138,31 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         server: Vec<String>,
     },
-    /// Run one planning round for a goal: propose work items and ask the owner to approve them.
+    /// Plan a goal: propose work items for it
+    ///
+    /// One planning round. The workflow approves the plan after its review, or you do if the project reserves that.
     Plan {
         /// The goal's id.
         goal: String,
     },
-    /// Show what the project's gap rules find missing (ADR-SMT-035); with a goal, write the work items
-    /// for it.
+    /// Show what the gap rules find missing
+    ///
+    /// With a goal, write the work items for it (ADR-SMT-035).
     Gaps {
         /// The goal to write the items under.
         goal: Option<String>,
     },
-    /// Start a task of `hobsmith/kinds.toml` now (ADR-SMT-036); without a name, list the tasks and where
-    /// those under way are. A driving process works on it; without one, it is run here.
+    /// Start a task of `hobsmith/kinds.toml`, or list them
+    ///
+    /// Without a name, list the tasks and where those under way are. A driving process works on it; without one, it is run here (ADR-SMT-036).
     Task {
         task: Option<String>,
         #[arg(long)]
         by: Option<String>,
     },
-    /// Try the reviewer on a merged result with a planted fault, or as it was (ADR-SMT-041), and show what
-    /// the trials say so far. While a drive runs, use the action `hobsmith:trial` in a task.
+    /// Try the reviewer on a result with a planted fault
+    ///
+    /// Or on one as it was (ADR-SMT-041), and show what the trials say so far. While a drive runs, use the action `hobsmith:trial` in a task.
     Trial {
         /// Only show what the trials say so far.
         #[arg(long)]
@@ -154,8 +171,9 @@ enum Cmd {
         #[arg(long)]
         harmless: Option<usize>,
     },
-    /// Compare elements of the model with the text of what they cite, item by item (ADR-SMT-046), and print
-    /// the gaps. Needs a kind with the action `hobsmith:check-sources`, and no running drive.
+    /// Compare elements of the model with the text they cite
+    ///
+    /// Item by item (ADR-SMT-046), and print the gaps. Needs a kind with the action `hobsmith:check-sources`, and no running drive.
     Sources {
         /// The ids of the elements.
         #[arg(required = true)]
@@ -164,22 +182,32 @@ enum Cmd {
         #[arg(long, default_value = "HEAD")]
         commit: String,
     },
-    /// Show the plugins of the product, what they bring and do, and whether they are enabled (ADR-SMT-048).
+    /// Show the plugins, and whether they are enabled
+    ///
+    /// With what they bring and do (ADR-SMT-048).
     Plugins,
-    /// Install, enable, check or sign a plugin (ADR-SMT-049).
+    /// Install, enable, check or sign a plugin
+    ///
+    /// See ADR-SMT-049.
     Plugin {
         #[command(subcommand)]
         what: PluginCmd,
     },
-    /// Show the actions of plugins that wait for a person, with everything they would do.
+    /// Show the actions of plugins that wait for you
+    ///
+    /// With everything they would do.
     Approvals,
-    /// Allow an action that waits (`hobsmith approvals`).
+    /// Allow an action that waits
+    ///
+    /// `hobsmith approvals` lists them.
     Allow {
         id: i64,
         #[arg(long)]
         by: Option<String>,
     },
-    /// Refuse an action that waits; its task goes on without it.
+    /// Refuse an action that waits
+    ///
+    /// Its task goes on without it.
     Refuse {
         id: i64,
         /// Why, for the task and the record.
@@ -188,19 +216,24 @@ enum Cmd {
         #[arg(long)]
         by: Option<String>,
     },
-    /// Show the schedules of `hobsmith/kinds.toml`, when each ran last and when it runs next
-    /// (ADR-SMT-036). A driving process carries them out.
+    /// Show the schedules, their last run and their next
+    ///
+    /// A driving process carries them out (ADR-SMT-036).
     Schedule,
-    /// Let the scout of a goal's kind look for work nobody asked for, now (ADR-SMT-035).
+    /// Look for work of a goal that nobody asked for
+    ///
+    /// The scout of the goal's kind does it, now (ADR-SMT-035).
     Scout {
         /// The goal's id.
         goal: String,
     },
-    /// Bring the model up to date with the owner's decisions: release approved planned items,
-    /// and mark done the items whose review branch has been merged.
+    /// Bring the model up to date with your decisions
+    ///
+    /// Release approved planned items, and mark done the items whose review branch has been merged. A drive does it by itself.
     Reconcile,
-    /// Report whether a driving process is alive and well, what it runs and what waits on a person
-    /// (ADR-SMT-023). Exits 1 when the driver is stalled, 2 when something waits on a person.
+    /// Show what runs and what needs you
+    ///
+    /// Exits 1 when the driver is stalled, 2 when something waits on a person (ADR-SMT-023).
     Status {
         /// Also send the `stalled` alarm when the driver is stalled (for a timer of the owner's).
         #[arg(long)]
@@ -216,15 +249,17 @@ enum Cmd {
         #[arg(long, requires = "usage")]
         days: Option<u32>,
     },
-    /// Keep going on its own: reconcile, run every item that can start, plan every goal that
-    /// needs it, and repeat until everything left waits on a person or is blocked.
+    /// Work until everything is done or waits for you
+    ///
+    /// It runs every item that can start and plans every goal that needs it.
     Drive {
         /// Do not end when nothing can start: wait for a decision or a change, and go on.
         #[arg(long)]
         stay: bool,
     },
-    /// Answer an open question for the owner, such as `hobsmith answer PI-XX-007#Q2 "Yes"`. Like the
-    /// other decisions, it is applied at once, also while a drive is running (ADR-SMT-034).
+    /// Answer a question, such as `hobsmith answer PI-XX-007#Q2 "Yes"`
+    ///
+    /// Like the other decisions, it is applied at once, also while a drive is running (ADR-SMT-034).
     Answer {
         /// The question, as `<element>#<question>`.
         question: String,
@@ -233,15 +268,17 @@ enum Cmd {
         #[arg(long)]
         by: Option<String>,
     },
-    /// Accept an item's result that waits on its branch: merge it, mark the item done, and put the
-    /// review's open findings in a follow-up item.
+    /// Accept a result that waits on its branch, and merge it
+    ///
+    /// The item is done then, and the review's open findings go into a follow-up item.
     Accept {
         item: String,
         #[arg(long)]
         by: Option<String>,
     },
-    /// Say how pressing a work item is: the most pressing one that is ready starts next, and an urgent
-    /// one makes a running item stop after its current step (ADR-SMT-035).
+    /// Say how pressing an item is
+    ///
+    /// The most pressing one that is ready starts next, and an urgent one makes a running item stop after its current step (ADR-SMT-035).
     Priority {
         item: String,
         #[arg(value_enum)]
@@ -249,7 +286,7 @@ enum Cmd {
         #[arg(long)]
         by: Option<String>,
     },
-    /// Give an item's waiting result back to its author, who goes on from it with your notes.
+    /// Give a waiting result back to its author, with your notes
     SendBack {
         item: String,
         /// What to change.
@@ -257,8 +294,9 @@ enum Cmd {
         #[arg(long)]
         by: Option<String>,
     },
-    /// Add a note to a work item, also while it is worked on: its author goes on from the result with it after the current step, and the
-    /// reviewers judge by it.
+    /// Tell an item's author something, also while it works
+    ///
+    /// Its author goes on from the result with it after the current step, and the reviewers judge by it.
     Note {
         item: String,
         /// What is to be done besides, or otherwise.
@@ -266,8 +304,9 @@ enum Cmd {
         #[arg(long)]
         by: Option<String>,
     },
-    /// Serve a page on this machine to follow the work, answer questions and decide on results
-    /// (ADR-SMT-040). Prints its address, which holds a token.
+    /// Serve a page on this machine to follow the work and decide
+    ///
+    /// It answers questions and decides on results too (ADR-SMT-040). Prints its address, which holds a token.
     Web {
         /// The address to listen on; one of this machine only.
         #[arg(long, default_value = "127.0.0.1:7879")]
@@ -283,24 +322,50 @@ enum Cmd {
         #[arg(long)]
         by: Option<String>,
     },
-    /// Let each running item finish its current step, and start nothing until `hobsmith resume`.
+    /// Start nothing more until `hobsmith resume`
+    ///
+    /// Each running item finishes its current step first.
     Pause,
-    /// Lift a pause.
+    /// Lift a pause
     Resume,
-    /// Let each running item finish its current step, then end the drive. The items go on from
-    /// there in the next one.
+    /// End the drive after the current steps
+    ///
+    /// The items go on from there in the next one.
     Stop {
         /// End it now: the current step is cut short, and the files it wrote are kept.
         #[arg(long)]
         now: bool,
     },
-    /// Drive one work item until it passes, is blocked or runs out of attempts. Its workflow says
-    /// what becomes of a passed result: `hobsmith:merge` merges it, `hobsmith:hold` leaves it on
-    /// the branch `hobsmith/<id>` for you.
+    /// Work on one item only
+    ///
+    /// Until it passes, is blocked or runs out of attempts. Its workflow says what becomes of a passed result: `hobsmith:merge` merges it, `hobsmith:hold` leaves it on the branch `hobsmith/<id>` for you.
     Run {
         /// The work item's id.
         item: String,
     },
+}
+
+/// The commands as `hobsmith --help` shows them: what is needed every day first.
+const GROUPS: &[(&str, &[&str])] = &[
+    ("Every day", &["init", "check", "drive", "status", "web", "pause", "resume", "stop"]),
+    ("Your decisions", &["answer", "accept", "send-back", "note", "priority", "approvals", "allow", "refuse"]),
+    ("See more", &["next", "watch", "history", "log", "brief", "skills", "schedule"]),
+    ("Do one thing now", &["run", "plan", "gaps", "task", "scout", "sources", "trial", "reconcile"]),
+    ("Set up and extend", &["guide", "graph", "plugins", "plugin"]),
+];
+
+fn command() -> clap::Command {
+    let cmd = <Cli as clap::CommandFactory>::command();
+    let mut list = String::new();
+    for (title, names) in GROUPS {
+        list.push_str(&format!("{title}:\n"));
+        for name in *names {
+            let about = cmd.find_subcommand(name).and_then(|c| c.get_about()).map(|a| a.to_string()).unwrap_or_default();
+            list.push_str(&format!("  {name:<10} {about}\n"));
+        }
+        list.push('\n');
+    }
+    cmd.help_template(format!("{{about}}\n\n{{usage-heading}} {{usage}}\n\n{list}Options:\n{{options}}\n\n`hobsmith help <command>` says more about one. `hobsmith guide` is the manual."))
 }
 
 const SHAPE: u32 = 1;
@@ -312,7 +377,7 @@ fn next_actions(cfg: &Config) -> Result<serde_json::Value> {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = <Cli as clap::FromArgMatches>::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
     // A command that only prints ends quietly when its reader does (`hobsmith log X | head`).
     if matches!(cli.cmd, Cmd::Brief { .. } | Cmd::Skills | Cmd::Log { .. } | Cmd::History { .. } | Cmd::Guide { .. } | Cmd::Next | Cmd::Approvals | Cmd::Check | Cmd::Plugins | Cmd::Status { alarm: false, .. }) {
         // SAFETY: before any thread is started.
@@ -338,7 +403,7 @@ fn run(cli: &Cli) -> Result<i32> {
     };
     match &cli.cmd {
         Cmd::Guide { topic, out } => {
-            let cmd = <Cli as clap::CommandFactory>::command();
+            let cmd = command();
             if let Some(dir) = out {
                 let files = hobsmith::guide::write_to(dir, &cmd)?;
                 for f in files {
@@ -1296,4 +1361,21 @@ fn load_checked(here: &std::path::Path) -> Result<Config> {
 
 fn or_none(v: &[String]) -> String {
     if v.is_empty() { "none".into() } else { v.join(", ") }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_help_names_every_command_once() {
+        let cmd = super::command();
+        let mut there: Vec<&str> = cmd.get_subcommands().filter(|c| !c.is_hide_set()).map(|c| c.get_name()).collect();
+        let mut named: Vec<&str> = super::GROUPS.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+        there.sort();
+        named.sort();
+        assert_eq!(there, named);
+        for c in cmd.get_subcommands().filter(|c| !c.is_hide_set()) {
+            let about = c.get_about().map(|a| a.to_string()).unwrap_or_default();
+            assert!(!about.is_empty() && about.len() <= 90, "one short line for `{}`: {about}", c.get_name());
+        }
+    }
 }

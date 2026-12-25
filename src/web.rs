@@ -135,7 +135,7 @@ fn slow(cfg: &Config) -> Value {
     // On a finished item as well: a question outlives the work that met it.
     for e in &all {
         for q in e.front["questions"].as_array().into_iter().flatten().filter(|q| q["status"] == "open") {
-            questions.push(json!({"item": e.id, "name": e.front["name"], "id": q["id"], "text": q["text"], "recommended": q["recommended"]}));
+            questions.push(json!({"item": e.id, "name": e.front["name"], "id": q["id"], "text": q["text"], "recommended": q["recommended"], "finished": e.front["status"] == "done"}));
         }
     }
     let branches = git(&cfg.root, &["for-each-ref", "--no-merged", "HEAD", "--format=%(refname:short)", "refs/heads/hobsmith/"]).unwrap_or_default();

@@ -621,8 +621,10 @@ function mood(s) {
   passed = now;
   hob(s);
 }
+// A question on a finished item can be answered, but no work waits for it.
+const pressing = (s) => s.questions.filter((q) => !q.finished);
 function hob(s) {
-  const asks = s.held.length + s.questions.length + (s.deeds || []).length;
+  const asks = s.held.length + pressing(s).length + (s.deeds || []).length;
   const works = s.driver && s.mode !== "pause" && s.running.length + s.tasks.length;
   $("hob").dataset.mood = asks ? "asks" : Date.now() < winks ? "passed" : works ? "awake" : "asleep";
 }
@@ -630,7 +632,7 @@ function hob(s) {
 function draw(s) {
   mood(s);
   $("product").textContent = s.product;
-  document.title = (s.questions.length + s.held.length ? "(" + (s.questions.length + s.held.length) + ") " : "") + s.product + " · Hobsmith";
+  document.title = (pressing(s).length + s.held.length ? "(" + (pressing(s).length + s.held.length) + ") " : "") + s.product + " · Hobsmith";
   const busy = s.running.length ? "Working on " + s.running.length + (s.running.length === 1 ? " item" : " items") : "Nothing is running";
   $("driver").textContent = !s.driver ? "No drive is running; what you decide is applied at once" : s.mode === "pause" ? "Paused" : s.mode === "stop" ? "Stopping after the current step" : busy;
   $("bigger").hidden = $("bigger").disabled = false;
@@ -638,7 +640,11 @@ function draw(s) {
   $("pause").textContent = s.mode === "pause" ? "Resume" : "Pause";
   $("pause").onclick = () => decide({ do: s.mode === "pause" ? "resume" : "pause" }, $("pause").parentElement, "");
   $("pause").disabled = false;
-  fill("needs", [...(s.deeds || []).map(deed), ...s.held.map(held), ...s.questions.map(question)], "Nothing needs you.");
+  fill("needs", [...(s.deeds || []).map(deed), ...s.held.map(held), ...pressing(s).map(question)], "Nothing needs you.");
+  const old = s.questions.filter((q) => q.finished);
+  $("s-old").hidden = !old.length;
+  $("old-count").textContent = old.length + (old.length === 1 ? " question" : " questions") + " on finished items; no work waits for " + (old.length === 1 ? "it" : "them");
+  $("old").replaceChildren(...old.map(question));
   fill("now", [...s.running.map(running), ...s.tasks.map((t) => el("div", "card", null, el("h3", "", "Task " + t.task), el("p", "id", "at " + t.node)))], s.driver ? "Nothing is running." : "No drive is running.");
   const state = s.health ? health(s.health) : [];
   $("s-health").hidden = !state.length;

@@ -30,7 +30,7 @@ machine-readable output.
 | `hobsmith schedule` | the schedules, and when each ran last and runs next |
 | `hobsmith scout <goal>` | let the goal's scout look for work now |
 | `hobsmith reconcile` | bring the model up to date: release approved planned items, mark `done` the items whose branch has been merged |
-| `hobsmith status` | is a driver alive, what does it run, what waits on a person. Exit 0 well, 1 stalled, 2 something waits on a person |
+| `hobsmith status` | is a driver alive, what does it run, what waits on a person. Open questions on finished items are only counted: no work waits for them, and `hobsmith web` shows them. Exit 0 well, 1 stalled, 2 something waits on a person |
 | `hobsmith status --usage` | time, tokens and cost by profile, model and kind of work, and how much went into attempts that did not finish; `--days 7` for the last week |
 | `hobsmith watch` | live view; `--json` a snapshot then every event as JSON lines; `--serve` a read-only HTTP server for a viewer; `--once` the snapshot only; `--item <id>` one item |
 | `hobsmith init` | set a project up, with the agent that is on this machine; `--agent`, `--name`, `--prefix` |

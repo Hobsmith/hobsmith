@@ -1090,7 +1090,7 @@ fn the_page_goes_on_when_hobsmith_is_replaced_and_shows_questions_on_finished_it
     let f = p.root().join("model/Plan/PI-DM-010.md");
     std::fs::write(&f, p.item("PI-DM-010").replace("status: todo", "status: done").replace("metadata:", "questions:\n- {id: Q1, text: Which one, status: open}\nevidence:\n- {path: \"repo:model/_index.md\"}\nmetadata:")).unwrap();
     p.git(&["commit", "-qam", "done, with a question"]);
-    assert!(text(&p.run(&["status"])).contains("asked     PI-DM-010#Q1"), "{}", text(&p.run(&["status"])));
+    assert!(text(&p.run(&["status"])).contains("asked     1 open question on finished items"), "{}", text(&p.run(&["status"])));
     let own = p.path("hobsmith-copy");
     std::fs::copy(env!("CARGO_BIN_EXE_hobsmith"), &own).unwrap();
     let with = p.command(&["web", "--listen", "127.0.0.1:0"]);
@@ -1106,7 +1106,7 @@ fn the_page_goes_on_when_hobsmith_is_replaced_and_shows_questions_on_finished_it
     while !up() { assert!(Instant::now() < until); std::thread::sleep(Duration::from_millis(100)); }
     let token = std::fs::read_to_string(p.path("state/hobsmith/demo/web-token")).unwrap();
     let state = || http(port, &format!("GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Hobsmith-Token: {}", token.trim()), "");
-    assert!(state().1.contains("Which one"));
+    assert!(state().1.contains("Which one") && state().1.contains("\"finished\":true"));
     std::fs::remove_file(&own).unwrap();
     std::fs::copy(env!("CARGO_BIN_EXE_hobsmith"), &own).unwrap();
     let _ = std::net::TcpStream::connect(("127.0.0.1", port));

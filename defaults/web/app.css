@@ -83,6 +83,7 @@ pre span { display: block; } pre .add { background: var(--add); } pre .cut { bac
 #l-way summary { cursor: pointer; font-weight: 600; min-height: 2.2rem; } #l-way[open] { max-height: 50vh; overflow-y: auto; }
 .actions.top { margin: 0; flex-wrap: nowrap; }
 #road { width: min(54rem, calc(100vw - 1rem)); }
+#s-old { margin: .6rem 0; } #old { margin-top: .4rem; } #s-old summary { cursor: pointer; min-height: 2.2rem; }
 #r-past { margin: .6rem 0; } #r-past summary { cursor: pointer; font-weight: 600; min-height: 2.2rem; } #r-past ul { max-height: 45vh; overflow-y: auto; }
 .chart .ready .name, .chart .opens .name { font-weight: 600; } .chart .opens { cursor: pointer; } .chart .opens:focus-visible { outline: none; } .chart .opens:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
 header button, li button { white-space: nowrap; }
