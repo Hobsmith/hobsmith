@@ -108,6 +108,14 @@ fn a_namesake_does_not_get_the_state_of_another() {
     let two = product("two");
     let o = says(&two);
     assert!(o.contains("another product named `Demo` is at") && o.contains("give this one another name"), "{o}");
+    // `hobsmith check` says it before the first drive does.
+    let check = |d: &std::path::Path| {
+        let o = Command::new(env!("CARGO_BIN_EXE_hobsmith")).arg("check").current_dir(d).env("XDG_STATE_HOME", t.path().join("state")).env("XDG_CONFIG_HOME", t.path().join("config")).env_remove("HOBSMITH_AGENT").output().unwrap();
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    assert!(check(&two).contains("FAIL  hobsmith/project.toml: another product named `Demo` is at"), "{}", check(&two));
+    assert!(!check(&one).contains("another product"), "{}", check(&one));
+    assert!(check(&one).contains("nothing confines the agents of `author`, `reviewer`"), "{}", check(&one));
     // Moved, it is still the same; and a clone of it changes nothing.
     let moved = t.path().join("moved");
     std::fs::rename(&one, &moved).unwrap();

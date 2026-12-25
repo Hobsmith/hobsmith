@@ -863,6 +863,10 @@ impl Config {
                 out.push(Problem { file: "hobsmith/kinds.toml".into(), message: format!("kind `{name}`: the reviewer and the author use the same model `{}`; another model judges more independently (ADR-SMT-025)", rp.model) });
             }
         }
+        let open: Vec<String> = self.profiles.profile.iter().filter(|(_, p)| self.profiles.containment.get(&p.containment).is_some_and(|c| c.sandbox == "none")).map(|(n, _)| format!("`{n}`")).collect();
+        if !open.is_empty() {
+            out.push(Problem { file: "hobsmith/profiles.toml".into(), message: format!("nothing confines the agents of {} (sandbox = \"none\"): they can do whatever you can do on this machine", open.join(", ")) });
+        }
         for m in self.stale_skills() {
             out.push(Problem { file: "hobsmith/skills".into(), message: m });
         }

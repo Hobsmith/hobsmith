@@ -844,8 +844,8 @@ fn accept_merged_adrs_locked(cfg: &Config, client: &mut ModelClient, base: &str,
 }
 
 /// After a merge: the findings a passed review left open become a new item of the same kind, so
-/// that nobody has to carry them by hand (ADR-SMT-028 §7). Nits are left in the merge's message,
-/// and a follow-up's own findings get no further follow-up. Returns the new item's id.
+/// that nobody has to carry them by hand (ADR-SMT-028 §7). Nits, and what the review of a follow-up
+/// left open, get none: `hobsmith history` shows them. Returns the new item's id.
 pub fn follow_up_findings(cfg: &Config, journal: &Journal, client: &mut ModelClient, item: &str, findings: &[Value]) -> Result<Option<String>> {
     let open: Vec<&Value> = findings.iter().filter(|f| f.get("severity").and_then(Value::as_str) != Some("nit")).collect();
     if open.is_empty() {
@@ -912,7 +912,8 @@ impl ReviewOutcome {
     }
 }
 
-fn finding_line(f: &Value) -> String {
+/// A finding as one Markdown line.
+pub fn finding_line(f: &Value) -> String {
     let s = |k: &str| f.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
     let mut line = format!("- [{}] {}: {}", if s("severity").is_empty() { "minor".into() } else { s("severity") }, s("where"), s("what"));
     if !s("because").is_empty() {

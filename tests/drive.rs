@@ -2318,6 +2318,21 @@ else printf '{"status": "finished", "summary": "looked", "acceptance": [{"id": "
 }
 
 #[test]
+fn what_the_review_of_a_follow_up_leaves_open_is_said() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    p.script("author", r#"req "$(first)" "do a thing for $item"; finish"#);
+    p.script("reviewer", r#"judge pass '{"severity": "minor", "where": "a.md:3", "what": "an odd name"}'"#);
+    let o = text(&p.run(&["drive"]));
+    let id = p.git(&["ls-files", "model/Plan"]).lines().filter_map(|l| l.strip_prefix("model/Plan/")?.strip_suffix(".md").map(String::from)).find(|i| i.starts_with("PI-DM-") && i != "PI-DM-010").unwrap_or_else(|| panic!("no follow-up: {o}"));
+    assert!(done(&p.root(), &id) && o.contains(&format!("its review left 1 finding(s) open: `hobsmith history {id}`")), "{o}");
+    let h = text(&p.run(&["history", &id]));
+    assert!(h.contains("What its last review found:\n- [minor] a.md:3: an odd name"), "{h}");
+}
+
+#[test]
 fn a_changed_workflow_is_taken_while_an_item_is_worked_on() {
     if !have_syscribe() {
         return;

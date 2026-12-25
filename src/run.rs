@@ -1595,6 +1595,7 @@ impl Run<'_> {
         }
         match follow_up_findings(self.cfg, self.journal, &mut self.client, &self.item, &r.findings) {
             Ok(Some(id)) => notes.push(format!("its open findings are in {id}")),
+            Ok(None) if !r.findings.is_empty() => notes.push(format!("its review left {} finding(s) open: `hobsmith history {}`", r.findings.len(), self.item)),
             Ok(None) => {}
             Err(e) => notes.push(format!("no follow-up item for its findings ({e:#})")),
         }

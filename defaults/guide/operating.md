@@ -37,7 +37,7 @@ machine-readable output.
 | `hobsmith skills` | how often each skill and lesson was given, and how often the work made with it was done again |
 | `hobsmith brief <item> [<step>]` | the brief that an agent would get now, and why each skill and section is in it or not. Nothing runs |
 | `hobsmith log <item>` | what an agent did in an item's attempts (tools, text, tokens); `--follow` keeps following |
-| `hobsmith history <item>` | an item's runs: nodes walked, attempts, checks, reviews |
+| `hobsmith history <item>` | an item's runs: nodes walked, attempts, checks, reviews, and what the last review found |
 | `hobsmith graph <kind>` | print a kind's workflow graph as TOML |
 | `hobsmith guide` | this manual |
 

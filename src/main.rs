@@ -1124,12 +1124,17 @@ fn run(cli: &Cli) -> Result<i32> {
         Cmd::History { item } => {
             let cfg = load_checked(&here)?;
             let events: Vec<serde_json::Value> = hobsmith::events::read_from(&hobsmith::watch::events_path(&cfg), 0)?.into_iter().filter(|e| e["item"].as_str() == Some(item.as_str())).collect();
+            let findings = hobsmith::journal::Journal::open(&cfg.journal_path())?.last_findings(item)?;
             if cli.json {
-                println!("{}", json!({"shape": SHAPE, "item": item, "events": events}));
+                println!("{}", json!({"shape": SHAPE, "item": item, "events": events, "findings": findings}));
             } else if events.is_empty() {
                 println!("no events of {item} yet (the stream starts with the first run after ADR-SMT-030)");
             } else {
                 events.iter().filter_map(hobsmith::watch::history_line).for_each(|l| println!("{l}"));
+                if !findings.is_empty() {
+                    println!("\nWhat its last review found:");
+                    findings.iter().for_each(|f| println!("{}", drive::finding_line(f)));
+                }
             }
             Ok(exit::SUCCESS)
         }
@@ -1186,6 +1191,11 @@ fn run(cli: &Cli) -> Result<i32> {
             }
             for (program, agent) in agents.iter().filter(|(p, _)| !config::program_found(std::path::Path::new(p.as_str()))) {
                 problems.push(config::Problem { file: "hobsmith/profiles.toml".into(), message: format!("the agent {agent} is not here: no program `{program}`; install it, or say where it is with `program` in its [ecosystem]") });
+            }
+            if std::env::var_os(hobsmith::sandbox::AGENT_ENV).is_none()
+                && let Some(why) = hobsmith::own::taken(&cfg)
+            {
+                problems.push(config::Problem { file: "hobsmith/project.toml".into(), message: why });
             }
             let warnings = cfg.warnings();
             let ok = problems.is_empty() && tools.iter().all(|t| t.ok);
