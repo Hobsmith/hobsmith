@@ -83,11 +83,23 @@ fn answer(s: &TcpStream, status: &str, v: &Value) -> Result<()> {
     respond(s, status, "application/json", v.to_string().as_bytes())
 }
 
+/// Whether a `Host` header names this server: the address it listens on, or `localhost` for a
+/// loopback address, with the same port.
+fn host_allowed(host: &str, addr: &std::net::SocketAddr) -> bool {
+    let port = addr.port().to_string();
+    let Some((name, p)) = host.rsplit_once(':') else { return false };
+    if p != port {
+        return false;
+    }
+    let name = name.trim_start_matches('[').trim_end_matches(']');
+    name == addr.ip().to_string() || (addr.ip().is_loopback() && name == "localhost")
+}
+
 /// Whether a request is for this server, and from its own page if from a page at all. `name` is the one
 /// other name it answers to: that of a proxy on this machine which takes HTTPS for it (Tailscale).
 fn for_us(host: &str, origin: &str, addr: &SocketAddr, name: Option<&str>) -> bool {
     let from = |site: String| origin.is_empty() || origin.eq_ignore_ascii_case(&site);
-    if crate::serve::host_allowed(host, addr) {
+    if host_allowed(host, addr) {
         return from(format!("http://{host}"));
     }
     name.is_some_and(|n| host.strip_suffix(":443").unwrap_or(host).eq_ignore_ascii_case(n) && from(format!("https://{n}")))
@@ -410,6 +422,16 @@ pub fn serve(load: impl Fn() -> Result<Config> + Send + Sync + 'static, addr: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_requests_addressed_here_are_answered() {
+        let a: std::net::SocketAddr = "127.0.0.1:7878".parse().unwrap();
+        assert!(host_allowed("127.0.0.1:7878", &a));
+        assert!(host_allowed("localhost:7878", &a));
+        assert!(!host_allowed("evil.example:7878", &a));
+        assert!(!host_allowed("localhost:80", &a));
+        assert!(!host_allowed("", &a));
+    }
 
     #[test]
     fn one_more_name_is_answered_and_only_for_its_own_page() {

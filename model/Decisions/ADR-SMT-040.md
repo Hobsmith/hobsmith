@@ -65,6 +65,8 @@ no page of its own, by ADR-SMT-030. The owner asked for a page for a phone on 22
 - **One more name, if asked.** With `--name` it also answers to that name, for a proxy on this machine such as `tailscale serve`, and
   takes a page's request under it only from `https://` that name. What Tailscale marks as come from the public internet
   (Funnel) is refused. (Amended on 22 December 2026.)
+- **The one server.** `watch --serve` is gone, by the owner's word; what it gave to a viewer comes from `hobsmith watch --json`.
+  (Amended on 25 December 2026.)
 
 ## Alternatives considered
 

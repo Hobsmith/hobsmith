@@ -16,7 +16,6 @@ pub mod gaps;
 pub mod guide;
 pub mod health;
 pub mod schedule;
-pub mod serve;
 pub mod watch;
 pub mod drive;
 pub mod brief;

@@ -90,7 +90,7 @@ enum Cmd {
     Next,
     /// Follow what happens, in the terminal
     ///
-    /// With --json a snapshot followed by every event as JSON lines, or with --serve a read-only HTTP server for a viewer (ADR-SMT-030).
+    /// With --json a snapshot followed by every event as JSON lines, for a viewer of your own (ADR-SMT-030). For a browser there is `hobsmith web`.
     Watch {
         /// Print the snapshot only, and end.
         #[arg(long)]
@@ -101,12 +101,6 @@ enum Cmd {
         /// Only this item's events.
         #[arg(long)]
         item: Option<String>,
-        /// Serve the snapshot and the events over HTTP at this address (default 127.0.0.1:7878).
-        #[arg(long, num_args = 0..=1, default_missing_value = "127.0.0.1:7878")]
-        serve: Option<String>,
-        /// With --serve: a page of the owner's to serve at `/`.
-        #[arg(long)]
-        page: Option<PathBuf>,
     },
     /// Show what an agent did on an item: tools, text and tokens
     Log {
@@ -1063,13 +1057,9 @@ fn run(cli: &Cli) -> Result<i32> {
             }
             Ok(if !stalled.is_empty() { exit::FAILED } else if !waiting.is_empty() { exit::WAITING_ON_PERSON } else { exit::SUCCESS })
         }
-        Cmd::Watch { once, from, item, serve, page } => {
-            let (once, from, item, serve, page) = (*once, *from, item.clone(), serve.clone(), page.clone());
+        Cmd::Watch { once, from, item } => {
+            let (once, from, item) = (*once, *from, item.clone());
             let cfg = load_checked(&here)?;
-            if let Some(addr) = serve {
-                hobsmith::serve::serve(&cfg, &addr, page.as_deref())?;
-                return Ok(exit::SUCCESS);
-            }
             let path = hobsmith::watch::events_path(&cfg);
             let keep = |e: &serde_json::Value| item.as_deref().is_none_or(|i| e["item"].as_str() == Some(i));
             if cli.json {

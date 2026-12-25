@@ -104,6 +104,13 @@ the stream is how it is seen as it happens, and may be deleted without losing a 
 - Each adapter gains a small reader of its agent's log; a new ecosystem adds one.
 - The format has a version; adding a field or a type keeps version 1, changing one raises it.
 
+## Amended (25 December 2026): one web server
+
+The owner had the overlap of `watch --serve` and `hobsmith web` (ADR-SMT-040) removed. `--serve`, `--page` and the example page are
+gone; `hobsmith web` is the one page and the one server. A viewer of one's own reads the same facts from `hobsmith watch --json`,
+`hobsmith graph <kind> --json` and `hobsmith history <item> --json`. What is said of `--serve` above and below is history; the
+stream, its format, the snapshot and the views in the terminal stay as decided.
+
 ## Built (20 December 2026)
 
 Built in PI-SMT-066: the stream (§1) with every type listed, `agent` events from OpenCode's and

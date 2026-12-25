@@ -13,7 +13,7 @@ A *hob* is a household spirit of English folklore that does the work at night.
 - `hobsmith init` makes a project, `hobsmith guide` prints the manual.
 - Linux, Rust, git and Syscribe are needed; agents run in OpenCode or Pi, with a local or a hosted model, or in Claude Code.
 
-![The page that shows a run: the workflow of an item, where it is, and what is finished](examples/watch.png)
+<img src="examples/web.png" width="480" alt="The page of hobsmith web: what needs you, the item that runs and where it is, and what finished lately">
 
 ## Install
 
