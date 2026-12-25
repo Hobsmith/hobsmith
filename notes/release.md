@@ -1,16 +1,14 @@
-**Change the workflow while it runs: edit, save, and the next step goes by it.**
+**Easier in the first hour.** We followed our own README in new projects, with Claude Code and with a local model, and mended what stood in the way.
 
-**No restart.** Edit `hobsmith/*.toml` (the workflow, profiles, checks, schedules) while a drive runs. Each running item finishes its current step, then goes on with the new settings; no finished step is done again. Before, a drive took a change only when nothing was running.
-- Settings with a mistake are not used: the drive says what is wrong and goes on with those from before.
-- A step that you add before the place where an item is does not reach that item, only later ones. A planning round or a task is seen through to its end first.
-- Commit the edit soon: with uncommitted changes in the checkout, results are held and not merged.
+- `hobsmith check` warns when nothing confines an agent (`sandbox = "none"`). The manual said so, and only `hobsmith drive` did it.
+- `hobsmith check` says when another project on this machine has the same name. Before, only the drive refused it.
+- `hobsmith --help` is short: one line for each command, those of every day first. `hobsmith help <command>` has the rest.
+- Open questions on finished items no longer stand among what needs you. `hobsmith status` counts them, and the page of `hobsmith web` folds them; they can still be answered.
+- What the review of a follow-up item leaves open is said, and `hobsmith history` shows what the last review found.
+- An agent may name a Python test (`tests.test_x.Case.test_y` or `tests/test_x.py::Case::test_y`) as evidence; it is no longer sent back for that.
+- The manual says plainly that with `reserved = []`, as `init` writes it, the workflow approves plans and accepts decisions (ADRs) without asking you.
 
-**Also**
-- A profile that is given another agent or model begins a session of its own. Before, it could try to go on with the session of the old one.
-- The follow-up item for the open findings of a review is done when its author answers each one with the reason why it stays. Before, it stopped without a word when there was nothing to change.
-- The help of `hobsmith run` says what becomes of a passed result: what the workflow says, which may be a merge.
-
-**When you come from 0.4:** nothing to change.
+**When you come from 0.5.0 or 0.4:** nothing to change.
 
 **Install** (Linux, x86-64; nothing has to be built):
 
