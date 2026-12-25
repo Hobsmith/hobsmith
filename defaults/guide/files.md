@@ -435,7 +435,8 @@ task = "all-tests"
 
 **Test results and test plans.** Syscribe rolls the verdicts of test cases up into its test plans; Hobsmith gives it the verdicts. A check
 that runs tests says where its report is (`reports` in components.toml), and a test names its test case in its name (`tc_tl_004_...`) or
-in a label (CTest: `LABELS "TC-TL-004"`). The action `hobsmith:record-results` runs those checks on the product's branch and records
+in a label (CTest: `LABELS "TC-TL-004"`). Or an active test case names its tests itself, as they stand in the report, in Syscribe's
+`testFunctions`; one of them that did not run leaves it without a verdict, and a draft that does so stays a draft. The action `hobsmith:record-results` runs those checks on the product's branch and records
 the worst verdict for each test case; a test case that is a draft becomes `active` when its tests pass. It answers `failing`, `done`, or
 `nothing` when no test names a test case. The gap rule query `testcase-without-result` makes work of what no test names. A schedule with
 `after_merge = true` runs it whenever the product's branch has changed:

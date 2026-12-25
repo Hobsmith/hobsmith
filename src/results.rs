@@ -1,5 +1,5 @@
 //! What the tests say, for each test case of the model (ADR-SMT-045). The checks that write a report run on
-//! the product's branch; a test names its test case in its name or a label; Syscribe keeps the verdicts, and
+//! the product's branch; a test names its test case in its name or a label, or the test case names its tests; Syscribe keeps the verdicts, and
 //! rolls them up for its test plans.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -138,6 +138,39 @@ pub fn by_case(tests: &[Test], cases: &BTreeSet<String>) -> BTreeMap<String, (Ve
     out
 }
 
+/// The tests that an active test case names itself, in its `testFunctions`. A draft that does so says that something of it is
+/// still open: it is left to whoever knows, and a test that passes does not make it active.
+fn links(all: &[crate::gaps::Element]) -> BTreeMap<String, Vec<String>> {
+    all.iter()
+        .filter(|e| e.front["type"] == "TestCase" && e.front["status"] == "active")
+        .map(|e| {
+            let of = e.front["testFunctions"].as_array().into_iter().flatten();
+            (e.id.clone(), of.filter_map(|f| f.as_str().or_else(|| f["function"].as_str())).map(str::to_string).collect::<Vec<_>>())
+        })
+        .filter(|(_, f)| !f.is_empty())
+        .collect()
+}
+
+/// Add what the tests say that the test cases name themselves. One of several that did not run leaves the case without a verdict.
+fn by_link(out: &mut BTreeMap<String, (Verdict, Vec<String>)>, tests: &[Test], links: &BTreeMap<String, Vec<String>>) {
+    for (case, functions) in links {
+        let ran = |f: &String| tests.iter().filter(|t| t.name == *f || t.name.ends_with(&format!("::{f}"))).collect::<Vec<_>>();
+        if functions.iter().all(|f| ran(f).is_empty()) {
+            continue;
+        }
+        let e = out.entry(case.clone()).or_insert((Verdict::Pass, vec![]));
+        for f in functions {
+            let of = ran(f);
+            e.0 = e.0.max(of.iter().map(|t| t.verdict).max().unwrap_or(Verdict::NotRun));
+            for name in of.iter().map(|t| &t.name) {
+                if !e.1.contains(name) {
+                    e.1.push(name.clone());
+                }
+            }
+        }
+    }
+}
+
 fn sidecar(cfg: &Config) -> PathBuf {
     cfg.model_dir().join(".syscribe/results.json")
 }
@@ -217,15 +250,16 @@ pub fn record(cfg: &Config, journal: &Journal, timeout: Duration, say: &mut dyn 
     let _ = std::fs::remove_dir_all(&w.dir);
     let all = crate::gaps::elements(&cfg.model_dir());
     let cases: BTreeSet<String> = all.iter().filter(|e| e.front["type"] == "TestCase").map(|e| e.id.clone()).collect();
-    let now = by_case(&tests, &cases);
+    let mut now = by_case(&tests, &cases);
+    by_link(&mut now, &tests, &links(&all));
     let text = |v: Verdict| now.iter().filter(|(_, (w, _))| *w == v).map(|(c, (_, t))| format!("- {c}: {}", t.join(", "))).collect::<Vec<_>>();
     let failing = text(Verdict::Fail);
-    let summary = format!("{} test(s) ran; {} of {} test cases have a test that names them, {} of them pass", tests.len(), now.len(), cases.len(), text(Verdict::Pass).len());
+    let summary = format!("{} test(s) ran; {} of {} test cases are linked to a test, {} of them pass", tests.len(), now.len(), cases.len(), text(Verdict::Pass).len());
     write(cfg, journal, &head, &all, &now)?;
     Ok(if !failing.is_empty() {
         ("failing".into(), format!("{summary}. These test cases fail:\n{}", failing.join("\n")))
     } else if now.is_empty() {
-        ("nothing".into(), format!("{summary}. A test names its test case in its name or a label"))
+        ("nothing".into(), format!("{summary}. A test names its test case in its name or a label, or the test case names it in `testFunctions`"))
     } else {
         ("done".into(), summary)
     })
@@ -377,6 +411,18 @@ impl Health {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_test_case_may_name_its_tests_itself() {
+        let case = |id: &str, status: &str, f: &[&str]| crate::gaps::Element { id: id.into(), front: json!({"type": "TestCase", "status": status, "testFunctions": f.iter().map(|x| json!({"function": x})).collect::<Vec<_>>()}), body: String::new() };
+        let all = [case("TC-1", "active", &["Bus_init", "Bus_send"]), case("TC-2", "active", &["reads_it"]), case("TC-3", "draft", &["Bus_init"]), case("TC-4", "active", &["Bus_init", "Bus_gone"]), case("TC-5", "active", &["Bus"])];
+        let t = |n: &str, v| Test { name: n.into(), says: n.into(), verdict: v };
+        let mut now = BTreeMap::new();
+        by_link(&mut now, &[t("Bus_init", Verdict::Pass), t("Bus_send", Verdict::Fail), t("io::tests::reads_it", Verdict::Pass)], &links(&all));
+        assert_eq!(now.keys().collect::<Vec<_>>(), ["TC-1", "TC-2", "TC-4"], "no draft, and no part of a name");
+        assert_eq!((now["TC-1"].0, now["TC-2"].0, now["TC-4"].0), (Verdict::Fail, Verdict::Pass, Verdict::NotRun));
+        assert_eq!(now["TC-1"].1, ["Bus_init", "Bus_send"]);
+    }
 
     #[test]
     fn reports_give_a_verdict_for_each_test_case() {
