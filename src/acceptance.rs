@@ -177,6 +177,19 @@ fn exists(root: &Path, model: &str, evidence: &str) -> bool {
     (inside && root.join(path).exists()) || file_of_name(root, model, evidence).is_some() || crate::ids::exists(&root.join(model), evidence.split('#').next().unwrap_or(evidence))
 }
 
+/// The file of a test given by its name, as test runners print it: `tests/test_a.py::Case::test_b`, or `tests.test_a.Case.test_b`.
+fn file_of_test(root: &Path, name: &str) -> Option<String> {
+    let there = |p: &str| !p.starts_with(['/', '.']) && !p.split('/').any(|s| s == "..") && root.join(p).is_file();
+    if let Some((file, _)) = name.split_once("::") {
+        return there(file).then(|| file.to_string());
+    }
+    let parts: Vec<&str> = name.split('.').collect();
+    if parts.iter().any(|p| p.is_empty() || !p.chars().all(|c| c.is_alphanumeric() || c == '_')) {
+        return None;
+    }
+    (1..parts.len()).rev().map(|n| format!("{}.py", parts[..n].join("/"))).find(|p| there(p))
+}
+
 /// Evidence that begins with a file or an element that is there and goes on with words: the words go to
 /// the note, where they belong. What names nothing stays as it is, for `problems` to report.
 pub fn tidy(root: &Path, model: &str, answers: Vec<Answer>) -> Vec<Answer> {
@@ -185,6 +198,11 @@ pub fn tidy(root: &Path, model: &str, answers: Vec<Answer>) -> Vec<Answer> {
         .map(|mut a| {
             for e in &mut a.evidence {
                 if exists(root, model, e) {
+                    continue;
+                }
+                if let Some(file) = file_of_test(root, e) {
+                    a.note = if a.note.is_empty() { e.clone() } else { format!("{}; {e}", a.note) };
+                    *e = file;
                     continue;
                 }
                 let Some((first, words)) = e.split_once(char::is_whitespace) else { continue };
@@ -372,6 +390,13 @@ mod tests {
         assert_eq!(said("TC-DM-001, run by hand").evidence, ["TC-DM-001"]);
         // An element may be given by its qualified name, as the items' texts give it.
         assert_eq!(said("T::x (the design)").evidence, ["T::x"]);
+        // A test by its name is in its file.
+        std::fs::write(t.path().join("tests/test_a.py"), "").unwrap();
+        for name in ["tests.test_a.Case.test_b", "tests/test_a.py::Case::test_b"] {
+            let a = said(name);
+            assert!(a.evidence == ["tests/test_a.py"] && a.note.contains(name), "{a:?}");
+        }
+        assert_eq!(said("tests.test_c.Case.test_b").evidence, ["tests.test_c.Case.test_b"], "no such file: it is reported");
         assert_eq!((target(t.path(), "model", "T::x"), target(t.path(), "model", "T::y")), (Some(json!({"path": "repo:model/T/x.md"})), None));
         assert!(!exists(t.path(), "model", "T::y") && !exists(t.path(), "model", "..::a"));
         for e in ["tests it_works, it_stops", "b.c test it_works", "a.c"] {

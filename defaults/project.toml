@@ -20,7 +20,7 @@ shared = ["model/**"]
 
 # The decisions kept for a person (ADR-SMT-028 §7): "plan.approve" (otherwise a plan the plan review
 # passes is approved) and "adr.accept" (otherwise the ADRs of a reviewed, merged result are
-# accepted). Without this section both are kept.
+# accepted). Empty, as here, a person is asked for neither; without this section both are kept.
 [owner]
 reserved = []
 

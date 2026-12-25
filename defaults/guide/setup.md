@@ -68,7 +68,8 @@ installed (`claude`, `opencode`, `pi`, `agy`, `muse`)? Is a local model server r
 5. `templates/*.md`: copy the shipped ones (a new kind's template is a copy of `templates/model-work.md`) and add
    the product's facts to them (language, conventions, what a result must contain). Every template must include
    `{{skills}}` if skills are used.
-6. `project.toml`: `[owner] reserved`; `[drive] parallel`; `[references.*]` with a description. Reserving
+6. `project.toml`: `[owner] reserved`; `[drive] parallel`; `[references.*]` with a description. With `reserved = []`,
+   as `init` writes it, the workflow approves plans and accepts ADRs without asking: tell the person so. Reserving
    `plan.approve` or `adr.accept` is enough to keep that decision for the person: Hobsmith then does not make it.
    To also stop **agents** from accepting ADRs through Syscribe, add `ADR = ["accepted"]` under `[agents]
    human_only_status` in the model's `.syscribe.toml`. Delegating `adr.accept` (leaving it out of `reserved`)

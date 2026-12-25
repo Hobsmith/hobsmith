@@ -35,8 +35,8 @@ parallel = 1                # items running at once, if the machine and the prof
 shared = ["model/**"]       # paths that items running together may both write (conflicts show at merge)
 outage_wait = "12h"         # how long to wait for a dead model server or a rate limit before failing the run
 
-# Decisions kept for a person. Leave the list empty to delegate both to the workflow; without the
-# section, both are kept.
+# Decisions kept for a person. Empty, as here, the workflow makes both: approving plans and accepting
+# ADRs. Without the section, both are kept.
 [owner]
 reserved = []               # "plan.approve" and/or "adr.accept"
 ```
