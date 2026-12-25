@@ -1,23 +1,16 @@
-**You choose where the work is done, finished work is cleared away, and nothing hangs for ever.**
+**Change the workflow while it runs: edit, save, and the next step goes by it.**
 
-**Clones, worktrees or one tree.** `workspace` under `[drive]` in `project.toml`:
-- `"clone"`, the default: a clone for each item and each judge.
-- `"worktree"`: a git worktree for each, for a repository so large that a clone takes long.
-- `"tree"`: one folder for all, one after the other, where what was built stays, for projects that take long to build. There is no last check on a clean copy then.
-
-Hobsmith never works in your checkout. **The workspace of a finished item is removed now.** They had been left lying; the first start with 0.4.0 clears the old ones away and says how many. One that is stuck keeps its own.
-
-**A check has an end.** It is stopped after an hour, or after its `timeout`, with all that it started, and has failed. Before, a test with an endless loop held everything up. Scripts that decide whether an item starts, or what is
-missing, have ten minutes. **If a check of yours takes more than an hour, give it a `timeout`.**
-
-**What was it all?** `hobsmith status --usage` shows time, tokens and cost by profile, model and kind of work, and how much went into attempts that did not finish; `--days 7` for the last week.
+**No restart.** Edit `hobsmith/*.toml` (the workflow, profiles, checks, schedules) while a drive runs. Each running item finishes its current step, then goes on with the new settings; no finished step is done again. Before, a drive took a change only when nothing was running.
+- Settings with a mistake are not used: the drive says what is wrong and goes on with those from before.
+- A step that you add before the place where an item is does not reach that item, only later ones. A planning round or a task is seen through to its end first.
+- Commit the edit soon: with uncommitted changes in the checkout, results are held and not merged.
 
 **Also**
-- A result that no longer fits what was merged since is brought up to date by Hobsmith, and its author settles the conflicts. Before, it went on in its old state.
-- `approvals`, `allow`, `refuse` and the commands for plugins work from any folder of the project.
-- Settings that never did anything are named by `hobsmith check` as a warning, and can go: `rigour`, `setup`, `implements`, `agent_may_run`, and checks with `sort = "agent"` or `"person"`. `sort = "command"` can be left out.
+- A profile that is given another agent or model begins a session of its own. Before, it could try to go on with the session of the old one.
+- The follow-up item for the open findings of a review is done when its author answers each one with the reason why it stays. Before, it stopped without a word when there was nothing to change.
+- The help of `hobsmith run` says what becomes of a passed result: what the workflow says, which may be a merge.
 
-**When you come from 0.3:** `repo` of a component is no setting any more, as it had no effect; take the line out if you have it.
+**When you come from 0.4:** nothing to change.
 
 **Install** (Linux, x86-64; nothing has to be built):
 
