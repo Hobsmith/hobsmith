@@ -348,13 +348,28 @@ fn target(root: &Path, model: &str, e: &str) -> Option<Value> {
     if let Some(file) = file_of_name(root, model, e) {
         return Some(json!({"path": format!("repo:{file}")}));
     }
-    // Syscribe reads a bare path from the model's root.
-    exists(root, model, e).then(|| json!({"path": format!("repo:{}", path_of(e))}))
+    // Syscribe reads a bare path from the model's root. What git ignores, such as a build folder, is in no other copy of
+    // the product: named here, the model would be wrong in each of them (PI-SMT-121). The commit then stands for it.
+    let ignored = std::process::Command::new("git").arg("-C").arg(root).args(["check-ignore", "--quiet", "--", path_of(e)]).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    (!ignored && exists(root, model, e)).then(|| json!({"path": format!("repo:{}", path_of(e))}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_git_ignores_is_no_evidence_of_record() {
+        let t = tempfile::tempdir().unwrap();
+        assert!(std::process::Command::new("git").args(["init", "-q"]).current_dir(t.path()).status().unwrap().success());
+        std::fs::create_dir_all(t.path().join("build/stack")).unwrap();
+        std::fs::write(t.path().join(".gitignore"), "build/\n").unwrap();
+        std::fs::write(t.path().join("a.c"), "").unwrap();
+        let front = json!({"acceptance": [{"id": "A1", "text": "tests pass"}, {"id": "A2", "text": "it is there"}]});
+        let given = answers(Some(&json!({"acceptance": [{"id": "A1", "met": true, "evidence": ["build/stack"]}, {"id": "A2", "met": true, "evidence": ["a.c", "build/stack"]}]})));
+        let out = settle(&front, &trailer(&given), "abc1234", t.path(), "model", true);
+        assert_eq!(out, [json!({"commit": "abc1234", "criterion": "A1"}), json!({"path": "repo:a.c", "criterion": "A2"})], "the commit stands for A1");
+    }
 
     #[test]
     fn criteria_are_read_from_the_text_and_every_one_needs_an_answer_that_holds() {
