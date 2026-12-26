@@ -1,14 +1,13 @@
-**Easier in the first hour.** We followed our own README in new projects, with Claude Code and with a local model, and mended what stood in the way.
+**A result that should wait for you now waits.** When a workflow ends in `hobsmith:hold`, a person decides on the result. In every release so far, the drive merged such a result on its next pass if its review had passed. Please update if one of your workflows ends that way. The workflow that `hobsmith init` writes for ordinary work merges by itself, and is not affected; its kind `known-mistake` is, and so are kinds without a `[kind.<name>.workflow]` of their own.
 
-- `hobsmith check` warns when nothing confines an agent (`sandbox = "none"`). The manual said so, and only `hobsmith drive` did it.
-- `hobsmith check` says when another project on this machine has the same name. Before, only the drive refused it.
-- `hobsmith --help` is short: one line for each command, those of every day first. `hobsmith help <command>` has the rest.
-- Open questions on finished items no longer stand among what needs you. `hobsmith status` counts them, and the page of `hobsmith web` folds them; they can still be answered.
-- What the review of a follow-up item leaves open is said, and `hobsmith history` shows what the last review found.
-- An agent may name a Python test (`tests.test_x.Case.test_y` or `tests/test_x.py::Case::test_y`) as evidence; it is no longer sent back for that.
-- The manual says plainly that with `reserved = []`, as `init` writes it, the workflow approves plans and accepts decisions (ADRs) without asking you.
+- Only a merge that the workflow asked for is tried again when it did not go through.
+- What git ignores, such as a build folder, is no longer written down as evidence of an item. It broke the model in every other copy of the project.
+- The result of a test counts for a test case that names the test in its `testFunctions`. Before, only the id in the test's name or label did.
+- Work for test cases without a test asks for the id in the test's name or a label, where the results can find it.
+- `hobsmith trial` can plant faults in texts too, and `--step` and `--in` choose the step and the files.
+- **Removed:** `hobsmith watch --serve` and `--page`. `hobsmith web` is the one page in the browser.
 
-**When you come from 0.5.0 or 0.4:** nothing to change.
+**When you come from 0.5.1 or earlier:** use `hobsmith web` in place of `hobsmith watch --serve`. A passed result that an earlier version could not merge is not tried again: look at it, then `hobsmith accept <item>`.
 
 **Install** (Linux, x86-64; nothing has to be built):
 
