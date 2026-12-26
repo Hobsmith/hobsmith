@@ -934,6 +934,40 @@ printf '{"verdict": "found", "summary": "twice", "name": "no-when", "text": "A r
 }
 
 #[test]
+fn a_result_that_its_workflow_holds_waits_for_the_owner_on_every_pass() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    let kinds = p.root().join("hobsmith/kinds.toml");
+    let text = std::fs::read_to_string(&kinds).unwrap();
+    std::fs::write(&kinds, text.replace("action = \"hobsmith:merge\"", "action = \"hobsmith:hold\"")).unwrap();
+    p.git(&["commit", "-qam", "the owner decides"]);
+    for _ in 0..2 {
+        let o = p.run(&["drive"]);
+        assert!(!done(&p.root(), "PI-DM-010") && p.calls("reviewer") == 1, "{}", self::text(&o));
+    }
+    let a = p.run(&["accept", "PI-DM-010"]);
+    assert!(a.status.success() && done(&p.root(), "PI-DM-010"), "{}", self::text(&a));
+}
+
+#[test]
+fn a_merge_that_the_workflow_asked_for_goes_through_when_the_checkout_is_clean_again() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010"]);
+    // The owner has the file open that the result changes: nothing is merged over it.
+    p.script("author", r#"echo "It does so at start." >> model/Requirements/REQ-DM-001.md; finish"#);
+    p.script("reviewer", &format!("echo mine >> {}/model/Requirements/REQ-DM-001.md; judge pass", p.root().display()));
+    let o = text(&p.run(&["run", "PI-DM-010"]));
+    assert!(!done(&p.root(), "PI-DM-010"), "{o}");
+    p.git(&["checkout", "-q", "model/Requirements/REQ-DM-001.md"]);
+    let o = text(&p.run(&["drive"]));
+    assert!(done(&p.root(), "PI-DM-010") && p.calls("reviewer") == 1 && o.contains("held merge went through"), "{o}");
+}
+
+#[test]
 fn an_author_hears_once_of_the_faults_its_tests_miss() {
     if !have_syscribe() {
         return;

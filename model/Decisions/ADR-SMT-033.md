@@ -78,3 +78,9 @@ and leaves the checkout clean. Proposed for the owner to accept.
 ## Accepted
 
 Accepted by the owner on 20 December 2026, after it was built.
+
+## Amended
+
+26 December 2026 (PI-SMT-125): the condition of section 1 is checked as it was meant. The workflow writes `Hobsmith-Merge: asked` in the
+commit of record when it reaches `hobsmith:merge`, and a retry takes only such a commit. A result that ended in `hobsmith:hold` waits for
+the owner, whatever its review said.

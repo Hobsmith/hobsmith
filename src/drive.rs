@@ -758,8 +758,19 @@ pub fn review_passed(message: &str) -> bool {
     message.contains("Hobsmith-Review: pass") || message.contains("Hobsmith-Review: arbitrated")
 }
 
+/// The trailer of a commit of record that its workflow gave to `hobsmith:merge`. One that ended in
+/// `hobsmith:hold` has none: a person decides on it, whatever its review said.
+pub const MERGE_ASKED: &str = "Hobsmith-Merge: asked";
+
+/// Whether a merge that did not go through may be tried again without a person: the workflow asked
+/// for the merge, and the review passed.
+fn may_retry(message: &str) -> bool {
+    message.lines().any(|l| l == MERGE_ASKED) && review_passed(message)
+}
+
 /// Tries again the merge of each passed result whose merge was held (ADR-SMT-033): its branch is
-/// not in the product's branch yet, its item is not done, and its review passed. Returns the items
+/// not in the product's branch yet, its item is not done, its workflow asked for the merge and its
+/// review passed. Returns the items
 /// merged and the failures not reported before (`told` keeps the branch and commit reported).
 /// A result that was refused for what it is, is tried again only once the product's branch changed. The
 /// caller does not hold the checkout.
@@ -775,7 +786,7 @@ pub fn retry_held_merges(cfg: &Config, client: &mut ModelClient, told: &mut std:
             continue;
         }
         let in_product = std::process::Command::new("git").arg("-C").arg(root).args(["merge-base", "--is-ancestor", commit, "HEAD"]).status()?.success();
-        if in_product || !review_passed(&git(root, &["log", "-1", "--format=%B", commit])?) {
+        if in_product || !may_retry(&git(root, &["log", "-1", "--format=%B", commit])?) {
             continue;
         }
         let Ok(w) = client.work_item(item) else { continue };
@@ -2371,6 +2382,13 @@ mod held_merge_tests {
         assert!(!review_passed("Hobsmith-Review: disputed\n"));
         assert!(!review_passed("Hobsmith-Review: owner\n"));
         assert!(!review_passed("no review at all\n"));
+    }
+
+    #[test]
+    fn only_a_merge_that_the_workflow_asked_for_is_tried_again() {
+        assert!(may_retry("x\n\nHobsmith-Review: pass\nHobsmith-Merge: asked\n"));
+        assert!(!may_retry("x\n\nHobsmith-Review: pass\n"));
+        assert!(!may_retry("x\n\nHobsmith-Review: owner\nHobsmith-Merge: asked\n"));
     }
 
     #[test]

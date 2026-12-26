@@ -1483,6 +1483,9 @@ impl Run<'_> {
         for l in &unplaced {
             message.push_str(&format!("Hobsmith-Lesson-Unplaced: [{}] {}\n", l.skill, l.text));
         }
+        if merge {
+            message.push_str(&format!("{}\n", crate::drive::MERGE_ASKED));
+        }
         let commit = w.commit(&message)?;
         if has_gate && let Some(failed) = self.checked_clean(&w, &commit)? {
             return self.not_on_a_clean_copy(failed);
