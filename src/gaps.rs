@@ -229,7 +229,7 @@ fn default_text(query: &Entry) -> (&'static str, &'static str) {
         ),
         Entry::Named(q) if q == "testcase-without-code" => (
             "Write the tests of the test cases that have none",
-            "No file of the product names the test cases below. Look first for a test that already does what a test case describes: then only name the test case there, in a comment, and add what is missing. Otherwise write the test. Every test names its test case's id.",
+            "No file of the product names the test cases below. Look first for a test that already does what a test case describes: then only let it name the test case, and add what is missing. Otherwise write the test. Every test names its test case's id where the report of the tests shows it: in its name, or in a label (for CTest `set_tests_properties(<test> PROPERTIES LABELS \"TC-...\")`, keeping the labels it has). A comment alone gives the test case no result.",
         ),
         Entry::Named(q) if q == "testcase-without-result" => (
             "Give the test cases their tests",
@@ -247,7 +247,7 @@ fn default_text(query: &Entry) -> (&'static str, &'static str) {
 fn default_criterion(query: &Entry, id: &str) -> String {
     match query {
         Entry::Named(q) if q == "requirement-without-testcase" => format!("A test case of the model verifies {id}, or the note says what {id} lacks to be tested"),
-        Entry::Named(q) if q == "testcase-without-code" => format!("A test that does what {id} describes is part of the build and names {id}"),
+        Entry::Named(q) if q == "testcase-without-code" => format!("A test that does what {id} describes is part of the build and names {id} in its name or a label"),
         Entry::Named(q) if q == "testcase-without-result" => format!("A test that does what {id} describes runs with the product's tests and names {id} in the report"),
         Entry::Named(_) => format!("What {id} decides is carried out, at the place given"),
         Entry::Script { .. } => format!("The gap {id} is closed, or the note says why it stays"),
