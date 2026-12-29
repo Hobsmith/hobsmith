@@ -187,6 +187,7 @@ pub fn prove(cfg: &Config, journal: &Journal, item: &str, w: &Workspace, changed
         r
     };
     let mut mended: Vec<String> = Vec::new();
+    let mut with_mistake: Vec<String> = Vec::new();
     for id in cases {
         let Some(f) = all.iter().find(|f| f.id == *id) else {
             wrong.push(format!("the version of finding {id} is not there any more"));
@@ -208,12 +209,18 @@ pub fn prove(cfg: &Config, journal: &Journal, item: &str, w: &Workspace, changed
         if !mended.contains(&f.item) {
             mended.push(f.item.clone());
         }
+        with_mistake.push(f.commit.clone());
     }
     // The same results once they were mended and merged, and the product as it is now.
     for i in mended {
         let branch = format!("hobsmith/{i}");
         let Ok(commit) = git(&cfg.root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]) else { continue };
         if git(&cfg.root, &["merge-base", "--is-ancestor", &commit, "HEAD"]).is_err() {
+            continue;
+        }
+        // A finding that did not block may be merged as it stands: then this version has the mistake too.
+        if with_mistake.iter().any(|c| same_files(&cfg.root, c, &commit)) {
+            shown.push(format!("{i} was merged with the mistake, so its merged result proves nothing"));
             continue;
         }
         match on(&commit) {
@@ -230,6 +237,12 @@ pub fn prove(cfg: &Config, journal: &Journal, item: &str, w: &Workspace, changed
     Ok(if wrong.is_empty() { Ok(format!("`{script}` {}", shown.join(", "))) } else { Err(wrong) })
 }
 
+/// Whether two commits hold the same files.
+fn same_files(root: &Path, a: &str, b: &str) -> bool {
+    let tree = |c: &str| git(root, &["rev-parse", "--verify", "--quiet", &format!("{c}^{{tree}}")]).ok();
+    tree(a).is_some_and(|t| tree(b) == Some(t))
+}
+
 /// The fields of the mark of an item that asks for a script.
 pub fn mark(p: &Proposal, kind: &str) -> Value {
     json!({"type": "Hobsmith::WorkItem", "kind": kind, "writes": [format!("{FOLDER}/{}.*", p.slug)], "cases": p.cases})
@@ -244,6 +257,28 @@ mod tests {
         assert_eq!(files_in("model/Tests/_index.md:10 (L1 row) and model/Tests/TP-EX-021.md (testCases list)"), ["_index.md", "TP-EX-021.md"]);
         assert_eq!(files_in("src/a.c:3-9; `b.rs`, version 1.2 of it"), ["a.c", "b.rs"]);
         assert!(files_in("the whole module").is_empty());
+    }
+
+    #[test]
+    fn a_result_merged_as_it_stands_has_the_files_of_the_case() {
+        let dir = std::env::temp_dir().join(format!("hobsmith-same-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let g = |a: &[&str]| git(&dir, &[&["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"], a].concat()).unwrap();
+        let commit = |text: &str, how: &str| {
+            std::fs::write(dir.join("a"), text).unwrap();
+            g(&["add", "a"]);
+            g(&["commit", "-q", how, "-m", "x"]);
+            g(&["rev-parse", "HEAD"])
+        };
+        g(&["init", "-q"]);
+        let case = commit("mistake", "--allow-empty");
+        let as_it_stands = commit("mistake", "--allow-empty");
+        let mended = commit("mended", "--allow-empty");
+        assert_ne!(case, as_it_stands);
+        assert!(same_files(&dir, &case, &as_it_stands));
+        assert!(!same_files(&dir, &case, &mended));
+        assert!(!same_files(&dir, "nothing", "nothing"), "an unknown commit is like no other");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
