@@ -85,6 +85,11 @@ impl Element {
 
 /// Every element of the model that has an id, read from its file.
 pub fn elements(model: &Path) -> Vec<Element> {
+    every(model).into_iter().filter(|e| !e.id.is_empty()).collect()
+}
+
+/// Every element of the model, also those that have a name only, such as the parts of an architecture: their id is empty.
+pub fn every(model: &Path) -> Vec<Element> {
     let mut out = Vec::new();
     let mut stack = vec![model.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -96,9 +101,7 @@ pub fn elements(model: &Path) -> Vec<Element> {
             let Some(text) = p.extension().filter(|x| *x == "md").and_then(|_| std::fs::read_to_string(&p).ok()) else { continue };
             let Some((front, body)) = text.strip_prefix("---\n").and_then(|t| t.split_once("\n---")) else { continue };
             let Ok(front) = serde_yaml_ng::from_str::<Value>(front) else { continue };
-            if let Some(id) = front["id"].as_str() {
-                out.push(Element { id: id.to_string(), body: body.to_string(), front });
-            }
+            out.push(Element { id: front["id"].as_str().unwrap_or_default().to_string(), body: body.to_string(), front });
         }
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));

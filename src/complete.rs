@@ -54,7 +54,7 @@ pub fn missing(cfg: &Config, w: &Workspace, makes: &[String], queries: &[String]
     }
     if !queries.is_empty() {
         let new: BTreeSet<String> = new_elements(cfg, w, &changed);
-        let all = crate::gaps::elements(&w.dir.join(&cfg.project.product.model));
+        let all = crate::gaps::every(&w.dir.join(&cfg.project.product.model));
         for q in queries {
             for id in crate::gaps::lacking(q, &all).into_iter().filter(|id| new.contains(id)) {
                 out.push((id, match q.as_str() {
@@ -116,6 +116,9 @@ mod tests {
         let m = missing(&cfg, &w, &asks, &["requirement-without-testcase".into(), "requirement-without-element".into()]).unwrap();
         let of: Vec<&str> = m.iter().map(|(a, _)| a.as_str()).collect();
         assert_eq!(of, ["old.md", "src/b.c", "TC-CD-001", "REQ-CD-009", "REQ-CD-009"]);
+        // A part of the architecture has a name and no id.
+        std::fs::write(w.dir.join("model/Part.md"), "---\ntype: PartDef\nname: Part\nsatisfies: [REQ-CD-009]\n---\n\nx\n").unwrap();
+        assert!(missing(&cfg, &w, &[], &["requirement-without-element".into()]).unwrap().is_empty());
         assert!(m[0].1.contains("as it was") && m[1].1.contains("no such file"));
         assert_eq!(makes(&json!({"metadata": [{"type": "Hobsmith::WorkItem", "kind": "code", "makes": ["a.c"]}]})), ["a.c"]);
         assert_eq!(left_out(Some(&json!({"left_out": [{"what": "a.c", "why": "not needed"}, {"what": "b.c"}]}))), [("a.c".to_string(), "not needed".to_string())]);
