@@ -48,6 +48,9 @@ What to look for, in this order:
    cite, not against the author's comments or its tests. A test that expects the wrong thing is
    a finding.
 3. Can the tests fail? A test that would pass with the behaviour broken is a finding.
+   Ask of every call, input and value that the result describes or handles: what happens when it is wrong or missing, comes too
+   early or too late, or asks for something that is not supported? Where the answer is not there, or does harm, that is a
+   finding: blocking when the next one who builds on it would have to guess.
 4. Anything a maintainer would trip over: undefined behaviour, hidden limits, inconsistency with
    the code around it.
 

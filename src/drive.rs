@@ -226,7 +226,11 @@ fn finish_plan(journal: &Journal, goal: &str, kind: &str, node: &str, visit: u32
 pub fn plan_round(cfg: &Config, local: &Local, journal: &Journal, goal: &str, progress: &mut dyn FnMut(&str)) -> Result<PlanOutcome> {
     let ids = crate::gaps::write(cfg, journal, &mut ModelClient::start(&cfg.model_dir())?, goal, None, progress)?;
     if ids.is_empty() {
-        return plan_goal(cfg, local, journal, goal, None, progress);
+        let done = done_items(&mut ModelClient::start(&cfg.model_dir())?, goal)?;
+        let out = plan_goal(cfg, local, journal, goal, None, progress);
+        // Whatever came of it: beside open items the planner is not asked again before more is done.
+        crate::gaps::note_scouted(cfg, &planned_key(goal), done)?;
+        return out;
     }
     Ok(PlanOutcome { goal: goal.into(), items: ids, question: String::new(), commit: git(&cfg.root, &["rev-parse", "--short", "HEAD"])?, attempts: 0, approved: true })
 }
@@ -243,6 +247,46 @@ pub fn scout_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, pr
     // Noted also when it failed, so that a scout that cannot work does not keep the rest waiting.
     crate::gaps::note_scouted(cfg, goal, done)?;
     out
+}
+
+/// Under which name the planner's last turn for a goal is noted, beside the scout's.
+fn planned_key(goal: &str) -> String {
+    format!("{goal} plan")
+}
+
+/// How many more items of a goal have to be done before its planner is asked again while small items are open. One is
+/// enough when all that is open waits for a person.
+const PLAN_EVERY: usize = 3;
+
+/// Whether a goal with open items is due for planning all the same: none of them brings it further, as each only tidies
+/// up after other work or waits for a person. Without this the small items that reviews, rules and the scout keep adding
+/// would hold the planner back for good, and a question to a person would stop everything.
+fn plan_due(cfg: &Config, all: &[crate::gaps::Element], goal: &str) -> bool {
+    use crate::gaps::Element;
+    let asks = |e: &Element| e.front["questions"].as_array().into_iter().flatten().any(|q| q["status"] == "open");
+    let items: BTreeMap<&str, &Element> = all.iter().filter(|e| e.text("type") == "PlanningItem").map(|e| (e.id.as_str(), e)).collect();
+    if items.get(goal).is_none_or(|g| asks(g)) {
+        return false;
+    }
+    // What waits for a person, by itself or by what it waits on. `known` holds what was found; a circle stands too.
+    fn stands(id: &str, items: &BTreeMap<&str, &Element>, waits: &dyn Fn(&Element) -> bool, known: &mut BTreeMap<String, bool>) -> bool {
+        if let Some(k) = known.get(id) {
+            return *k;
+        }
+        let Some(e) = items.get(id).filter(|e| e.text("status") != "done") else { return false };
+        known.insert(id.into(), true);
+        let it = waits(e) || e.list("blockedBy").iter().any(|b| stands(b, items, waits, known));
+        known.insert(id.into(), it);
+        it
+    }
+    let waits = |e: &Element| asks(e) || review_pending(&cfg.root, &e.id).is_some();
+    let tidies = |e: &Element| matches!(crate::outer::origin(&e.body), "review" | "gap" | "task" | "scout");
+    let children: Vec<&&Element> = items.values().filter(|e| e.text("parent") == goal).collect();
+    let done = children.iter().filter(|e| e.text("status") == "done").count();
+    let mut known = BTreeMap::new();
+    let moving: Vec<&&&Element> = children.iter().filter(|e| e.text("status") != "done" && !stands(&e.id, &items, &waits, &mut known)).collect();
+    let after = if moving.is_empty() { 1 } else { PLAN_EVERY };
+    moving.iter().all(|e| tidies(e)) && crate::gaps::noted(cfg, &planned_key(goal)).is_none_or(|n| done >= n + after)
 }
 
 /// How many of a goal's items are done.
@@ -361,7 +405,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                 let note: String = notes.values().cloned().collect::<Vec<_>>().join("");
                 let (ids, q) = {
                     let _checkout = checkout(&mut client)?;
-                    plan::write_plan(&mut client, goal, items, &new_ids, last_attempt, &note, approved.as_deref())?
+                    plan::write_plan(&mut client, goal, items, &new_ids, &format!("{} for {goal} (attempt {last_attempt})", if scout.is_some() { plan::SCOUT_MARKER } else { plan::PLAN_MARKER }), &note, approved.as_deref())?
                 };
                 Ok(PlanOutcome { goal: goal.into(), items: ids, question: q, commit: String::new(), attempts, approved: approved.is_some() })
             };
@@ -447,7 +491,8 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                     };
                     let items = match read {
                         // A scout that finds nothing worth doing has done its work.
-                        Ok(items) if (scout.is_some() || reached.is_some()) && items.is_empty() => items,
+                        // So has a planner that finds the rest of the way planned already.
+                        Ok(items) if (scout.is_some() || reached.is_some() || existing.iter().any(|w| w.status != "done")) && items.is_empty() => items,
                         Ok(items) => {
                             let names: Vec<String> = existing.iter().map(|w| w.name.clone()).collect();
                             let ids: Vec<String> = existing.iter().map(|w| w.id.clone()).collect();
@@ -485,7 +530,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                         let out = PlanOutcome { goal: goal.into(), items: vec![], question, commit: String::new(), attempts, approved: false };
                         return finish_plan(journal, goal, &kind_name, node_name.as_str(), visit, entered, out);
                     } else if problems.is_empty() && items.is_empty() {
-                        progress(&format!("{goal}: the scout found nothing worth doing now"));
+                        progress(&format!("{goal}: the {who} found nothing {} now", if scout.is_some() { "worth doing" } else { "more to plan" }));
                         let out = PlanOutcome { goal: goal.into(), items: vec![], question: String::new(), commit: String::new(), attempts, approved: true };
                         return finish_plan(journal, goal, &kind_name, node_name.as_str(), visit, entered, out);
                     } else if problems.is_empty() {
@@ -591,7 +636,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
     let message = if reached {
         format!("{goal}: reached, says the planner; a person is asked ({goal}#{})", out.question)
     } else if out.items.is_empty() {
-        format!("{goal}: scouted by Hobsmith; nothing proposed")
+        format!("{goal}: looked over by Hobsmith; nothing proposed")
     } else if out.approved {
         format!("{goal}: plan proposed by Hobsmith, approved by the workflow ({goal}#{})", out.question)
     } else {
@@ -1577,11 +1622,14 @@ pub fn actions(cfg: &Config, client: &mut ModelClient) -> Result<Vec<crate::deci
         .map(|s| (s["id"].as_str().unwrap_or_default().to_string(), s["reason"].as_str().unwrap_or_default().to_string()))
         .collect();
     let mut actions = decide(cfg, &offered, &skipped);
+    let mut all = None;
     for a in actions.iter_mut() {
         // A goal whose planned steps are all finished gets its next planning round (rolling
         // planning). Syscribe still skips it as a composite with "0 open step(s)".
+        // So does one whose open steps do not bring it further.
         if let Action::NotReady { item, reason, .. } = a
-            && reason.starts_with("composite: work its 0 open step")
+            && reason.starts_with("composite: work its ")
+            && (reason.starts_with("composite: work its 0 open step") || plan_due(cfg, all.get_or_insert_with(|| crate::gaps::elements(&cfg.model_dir())), item))
         {
             let w = client.work_item(item)?;
             if let Some(planner) = w.kind.as_deref().and_then(|k| cfg.kinds.kind.get(k)).and_then(|k| k.planner.clone())

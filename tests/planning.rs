@@ -23,7 +23,7 @@ fn planned_items_wait_for_approval_then_their_dependencies() {
         Proposed { key: "a".into(), name: "First".into(), kind: "model-work".into(), body: "Do a.".into(), after: vec![], writes: vec![], makes: vec![], needs: vec![], acceptance: vec!["it is done".into()], priority: None },
         Proposed { key: "b".into(), name: "Second".into(), kind: "model-work".into(), body: "Do b.".into(), after: vec!["a".into()], writes: vec!["src/b/**".into()], makes: vec![], needs: vec![], acceptance: vec!["it is done".into()], priority: None },
     ];
-    let (ids, q) = write_plan(&mut c, "PI-DM-001", &items, &["PI-DM-002".into(), "PI-DM-003".into()], 1, "", None).unwrap();
+    let (ids, q) = write_plan(&mut c, "PI-DM-001", &items, &["PI-DM-002".into(), "PI-DM-003".into()], hobsmith::plan::PLAN_MARKER, "", None).unwrap();
     assert_eq!(ids, ["PI-DM-002", "PI-DM-003"]);
     assert_eq!(q, "Q1");
     assert_eq!(c.work_item("PI-DM-002").unwrap().status, "blocked");
@@ -48,7 +48,7 @@ fn planned_items_wait_for_approval_then_their_dependencies() {
     // A plan the workflow approves itself (ADR-SMT-028 §7): its items start without the owner,
     // and the model, answered by Hobsmith, still validates.
     let more = vec![Proposed { key: "c".into(), name: "Third".into(), kind: "model-work".into(), body: "Do c.".into(), after: vec![], writes: vec![], makes: vec![], needs: vec![], acceptance: vec!["it is done".into()], priority: None }];
-    let (ids, q) = write_plan(&mut c, "PI-DM-001", &more, &["PI-DM-004".into()], 2, "", Some("The plan review passed.")).unwrap();
+    let (ids, q) = write_plan(&mut c, "PI-DM-001", &more, &["PI-DM-004".into()], hobsmith::plan::PLAN_MARKER, "", Some("The plan review passed.")).unwrap();
     assert_eq!((ids.as_slice(), q.as_str()), (["PI-DM-004".to_string()].as_slice(), "Q2"));
     let (released, _) = release_approved(&mut c).unwrap();
     assert_eq!(released, ["PI-DM-004"]);

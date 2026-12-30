@@ -339,6 +339,11 @@ pub fn note_applied(cfg: &Config, goal: &str, rules: &[String], done: usize) -> 
     rules.iter().try_for_each(|r| note_scouted(cfg, &format!("{goal} gap {r}"), done))
 }
 
+/// How many items of a goal were done when something of that name was last noted, if it ever was.
+pub fn noted(cfg: &Config, key: &str) -> Option<usize> {
+    scouted(cfg).get(key).copied()
+}
+
 /// Whether enough of a goal's items were done since its last scouting. A goal never scouted is due
 /// after its first `every` items.
 pub fn scout_due(cfg: &Config, goal: &str, every: u32, done: usize) -> bool {

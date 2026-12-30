@@ -130,7 +130,7 @@ pub fn run_item(cfg: &Config, local: &Local, journal: &Journal, item: &str, prog
     let how = resumed.as_ref().map(|(_, h)| *h);
     // The item's budget across all its runs (ADR-SMT-023). A run that was cut short is still the
     // same run: it had its budget when it started.
-    if !matches!(how, Some(How::CutShort | How::SentBack)) && let Some(text) = over_budget(&mut client, journal, item, kind, &lead_role)? {
+    if !matches!(how, Some(How::CutShort | How::SentBack)) && let Some(text) = over_budget(&mut client, journal, item, kind, &lead_role, progress)? {
         let _checkout = checkout(&mut client)?;
         client.ask(item, &text)?;
         commit_model_files(&root, &mut client, item, &[], &format!("{item}: budget used up; Hobsmith asks the owner"))?;
@@ -433,11 +433,17 @@ fn labels_of(e: &Value) -> Vec<String> {
 }
 
 /// The question to the owner when the item has used its budget (ADR-SMT-023).
-fn over_budget(client: &mut ModelClient, journal: &Journal, item: &str, kind: &Kind, role: &str) -> Result<Option<String>> {
+fn over_budget(client: &mut ModelClient, journal: &Journal, item: &str, kind: &Kind, role: &str, progress: &mut dyn FnMut(&str)) -> Result<Option<String>> {
     let since = budget_since(client, item)?;
     let (attempts, secs) = journal.spent(item, since.as_deref())?;
     let (max_attempts, max_time) = kind.budget();
     if attempts < max_attempts && secs < max_time.as_secs() {
+        return Ok(None);
+    }
+    // Work that comes closer at each review goes on by itself, up to twice the budget.
+    let found = journal.blocking(item, since.as_deref())?;
+    if comes_closer(&found) && attempts < 2 * max_attempts && secs < 2 * max_time.as_secs() {
+        progress(&format!("{item}: its budget is used up; it goes on, as each review finds less (blocking findings: {})", found.iter().map(usize::to_string).collect::<Vec<_>>().join(", ")));
         return Ok(None);
     }
     let last = journal.attempts(item, role)?.into_iter().last().and_then(|a| a.exit_class).unwrap_or_else(|| "unknown".into());
@@ -446,6 +452,11 @@ fn over_budget(client: &mut ModelClient, journal: &Journal, item: &str, kind: &K
         secs / 60,
         max_time.as_secs() / 60
     )))
+}
+
+/// Whether the latest of several reviews had fewer blocking findings than the one before.
+fn comes_closer(blocking: &[usize]) -> bool {
+    matches!(blocking, [.., before, last] if last < before)
 }
 
 /// The ids the item may use, as text for the brief: a new block of each prefix, or the blocks the
@@ -1758,4 +1769,15 @@ fn told_of(e: &anyhow::Error) -> Option<String> {
     let MergeBreaks(failed) = e.downcast_ref::<MergeBreaks>()?;
     let list: Vec<String> = failed.iter().map(|c| format!("- check `{}` failed. The end of its output:\n```\n{}\n```", c.check, c.output)).collect();
     Some(format!("Each passed its checks alone; together they fail. Find what your result and the other work assume of each other, and make them go together. The other work is on the branch already and stays:\n{}", list.join("\n")))
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn work_comes_closer_when_the_last_review_found_less() {
+        assert!(comes_closer(&[5, 2]) && comes_closer(&[1, 3, 2]));
+        assert!(!comes_closer(&[]) && !comes_closer(&[1]) && !comes_closer(&[2, 2]) && !comes_closer(&[3, 1, 2]));
+    }
 }

@@ -476,16 +476,24 @@ impl Journal {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// What an item has spent on its own steps (not on answers from roles, nor attempts cut short
-    /// by the machine, which are `infra_error`) since a time, in the
-    /// journal's `YYYY-MM-DD HH:MM:SS` UTC form: the number of attempts, and their seconds in all.
+    /// What an item has spent since a time, in the journal's `YYYY-MM-DD HH:MM:SS` UTC form: the attempts of its
+    /// authors, and the seconds of these and of those who judged them. Answers from roles, comparisons with sources
+    /// and attempts cut short by the machine (`infra_error`) use nothing of it.
     pub fn spent(&self, item: &str, since: Option<&str>) -> Result<(u32, u64)> {
         Ok(self.db.query_row(
-            "SELECT count(*), COALESCE(sum(strftime('%s', COALESCE(ended, datetime('now'))) - strftime('%s', started)), 0)
-             FROM attempt WHERE item = ?1 AND step NOT LIKE 'ask-%' AND COALESCE(exit_class, '') <> 'infra_error' AND started >= ?2",
+            "SELECT COALESCE(sum(step NOT IN ('reviewer', 'arbiter', 'planner')), 0), COALESCE(sum(strftime('%s', COALESCE(ended, datetime('now'))) - strftime('%s', started)), 0)
+             FROM attempt WHERE item = ?1 AND step NOT LIKE 'ask-%' AND step <> 'sources' AND COALESCE(exit_class, '') <> 'infra_error' AND started >= ?2",
             params![item, since.unwrap_or("0000")],
             |r| Ok((r.get::<_, i64>(0)? as u32, r.get::<_, i64>(1)?.max(0) as u64)),
         )?)
+    }
+
+    /// How many blocking findings each review of the item had since a time, the earliest first.
+    pub fn blocking(&self, item: &str, since: Option<&str>) -> Result<Vec<usize>> {
+        let mut st = self.db.prepare("SELECT evidence FROM verdict WHERE item = ?1 AND check_name = 'review' AND verdict IN ('pass', 'revise', 'owner') AND at >= ?2 ORDER BY id")?;
+        let rows = st.query_map(params![item, since.unwrap_or("0000")], |r| r.get::<_, String>(0))?;
+        let count = |t: String| serde_json::from_str::<Vec<serde_json::Value>>(&t).unwrap_or_default().iter().filter(|f| f["severity"] == "blocking").count();
+        Ok(rows.map(|r| r.map(count)).collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn record_usage(&self, attempt: i64, usage: &[Usage]) -> Result<()> {
@@ -711,6 +719,22 @@ mod tests {
 
     fn new(item: &str) -> NewAttempt {
         NewAttempt { item: item.into(), step: "author".into(), profile: "p".into(), ecosystem: "e".into(), model: "m".into(), prompt_version: "t1".into(), base_commit: "abc".into() }
+    }
+
+    #[test]
+    fn a_budget_counts_the_attempts_of_authors_and_reviews_tell_what_they_found() {
+        let d = tempfile::tempdir().unwrap();
+        let j = Journal::open(&d.path().join("j.sqlite")).unwrap();
+        for step in ["author", "sources", "sources", "reviewer", "author", "ask-owner", "planner"] {
+            let a = j.start_attempt(&NewAttempt { step: step.into(), ..new("PI-1") }).unwrap();
+            j.end_attempt(a.id, "finished", None, None, None, None).unwrap();
+        }
+        assert_eq!(j.spent("PI-1", None).unwrap().0, 2);
+        assert_eq!(j.spent("PI-2", None).unwrap(), (0, 0));
+        for (verdict, found) in [("revise", r#"[{"severity": "blocking"}, {"severity": "minor"}, {"severity": "blocking"}]"#), ("covered", "[]"), ("error", "no verdict"), ("revise", r#"[{"severity": "blocking"}]"#)] {
+            j.record_verdict(None, &Verdict { item: "PI-1".into(), check: "review".into(), sort: "agent".into(), verdict: verdict.into(), judged: "c".into(), evidence: found.into() }).unwrap();
+        }
+        assert_eq!(j.blocking("PI-1", None).unwrap(), [2, 1]);
     }
 
     #[test]

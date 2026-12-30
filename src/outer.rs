@@ -8,11 +8,13 @@ use crate::config::Config;
 use crate::gaps::Element;
 
 /// Where a work item came from, by the line that Hobsmith put into its text.
-fn origin(body: &str) -> &'static str {
+pub fn origin(body: &str) -> &'static str {
     let body = crate::formerly::now(body);
     let has = |m: &str| body.contains(m);
-    if has("Proposed by Hobsmith's planning step") {
+    if has(crate::plan::PLAN_MARKER) {
         "plan"
+    } else if has(crate::plan::SCOUT_MARKER) {
+        "scout"
     } else if has(crate::drive::FOLLOW_UP_MARKER) {
         "review"
     } else if has(crate::gaps::MARKER) {
@@ -89,7 +91,7 @@ pub fn of(cfg: &Config, all: &[Element], running: &[String], tasks: &[String]) -
         let (what, when) = schedule_says(cfg, n, s);
         feeds.push(json!({"title": n.replace('-', " "), "what": what, "when": when}));
     }
-    let mut from: Vec<(&str, &str, usize)> = vec![("plan", "the plan", 0), ("review", "open remarks of a review", 0), ("gap", "something missing", 0), ("task", "a task or a failing test", 0), ("split", "an item that was split", 0), ("hand", "a person", 0)];
+    let mut from: Vec<(&str, &str, usize)> = vec![("plan", "the plan", 0), ("scout", "the scout", 0), ("review", "open remarks of a review", 0), ("gap", "something missing", 0), ("task", "a task or a failing test", 0), ("split", "an item that was split", 0), ("hand", "a person", 0)];
     for e in &open {
         let o = origin(&e.body);
         if let Some(f) = from.iter_mut().find(|f| f.0 == o) {

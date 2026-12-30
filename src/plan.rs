@@ -14,31 +14,50 @@ use crate::model::{ModelClient, Op};
 /// The marker Hobsmith puts in a planned item's body, naming the question that holds it.
 pub const APPROVAL_MARKER: &str = "Waits on the owner's approval of the plan:";
 
+/// What the text of an item says when the planner or the scout proposed it.
+pub const PLAN_MARKER: &str = "Proposed by Hobsmith's planning step";
+pub const SCOUT_MARKER: &str = "Proposed by Hobsmith's scout";
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct Proposed {
     pub key: String,
     pub name: String,
     pub kind: String,
     pub body: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_more")]
     pub after: Vec<String>,
     /// The paths the item will write, if narrower than its kind's (ADR-SMT-022).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_more")]
     pub writes: Vec<String>,
     /// What must be there before the item can start: paths of the repository, or ids of model
     /// elements. Checked, so that an item is not planned on something that does not exist.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_more")]
     pub needs: Vec<String>,
     /// What can be seen to hold when the item is done (ADR-SMT-038).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_more")]
     pub acceptance: Vec<String>,
     /// What the result has to have: paths or patterns of files it adds or changes, and ids that its files name
     /// (ADR-SMT-047).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_more")]
     pub makes: Vec<String>,
     /// `low`, `normal` or `high`, if not normal (ADR-SMT-035).
     #[serde(default)]
     pub priority: Option<String>,
+}
+
+/// A list, or one text in place of a list with one entry.
+fn one_or_more<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Texts {
+        One(String),
+        More(Vec<String>),
+    }
+    Ok(match Option::<Texts>::deserialize(d)? {
+        None => vec![],
+        Some(Texts::One(s)) => vec![s],
+        Some(Texts::More(v)) => v,
+    })
 }
 
 /// Check a proposal (REQ-SMT-022): every item names a work kind that exists and is not itself
@@ -143,11 +162,12 @@ pub fn ids_from(first: &str, n: usize) -> Result<Vec<String>> {
 
 /// Write an accepted proposal as one change: the items under the goal, held at `blocked`, and
 /// the approval question on the goal. Returns the new ids and the question id.
+/// `by` says who proposed it, beginning with `PLAN_MARKER` or `SCOUT_MARKER`.
 /// `review` is the reviewer's verdict on the proposal (ADR-SMT-025), added to the approval
 /// question; empty when the kind has no review. With `approved`, the workflow approves the plan
 /// itself (the owner does not reserve `plan.approve`, and the plan review passed, ADR-SMT-028 §7):
 /// the question is recorded as answered by Hobsmith, with `approved` as the reason.
-pub fn write_plan(client: &mut ModelClient, goal: &str, items: &[Proposed], ids: &[String], attempt: i64, review: &str, approved: Option<&str>) -> Result<(Vec<String>, String)> {
+pub fn write_plan(client: &mut ModelClient, goal: &str, items: &[Proposed], ids: &[String], by: &str, review: &str, approved: Option<&str>) -> Result<(Vec<String>, String)> {
     let g = client.call("get_element", json!({"ref": goal, "detail": true}))?;
     let mut questions: Vec<Value> = g.pointer("/frontmatter/questions").and_then(Value::as_array).cloned().unwrap_or_default();
     let qid = format!("Q{}", questions.len() + 1);
@@ -176,7 +196,7 @@ pub fn write_plan(client: &mut ModelClient, goal: &str, items: &[Proposed], ids:
         if !after.is_empty() {
             fields["blockedBy"] = json!(after);
         }
-        let doc = format!("{}\n\nProposed by Hobsmith's planning step for {goal} (attempt {attempt}).\n{APPROVAL_MARKER} {goal}#{qid}.\n", i.body.trim());
+        let doc = format!("{}\n\n{by}.\n{APPROVAL_MARKER} {goal}#{qid}.\n", i.body.trim());
         ops.push(Op { op: "create".into(), r#type: Some("PlanningItem".into()), parent: Some("Plan".into()), r#ref: None, fields, doc: Some(doc) });
     }
     let list: Vec<String> = items.iter().zip(&ids).map(|(i, id)| format!("{id} {} ({})", i.name.trim(), i.kind)).collect();
@@ -372,6 +392,13 @@ pub fn read_proposal(result: &Value) -> Result<Vec<Proposed>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_text_stands_for_a_list_of_one() {
+        let v = json!({"status": "finished", "items": [{"key": "a", "name": "n", "kind": "code", "body": "b", "acceptance": "it is there", "after": null, "needs": ["x", "y"]}]});
+        let i = &read_proposal(&v).unwrap()[0];
+        assert_eq!((i.acceptance.len(), i.after.len(), i.needs.len(), i.writes.len()), (1, 0, 2, 0));
+    }
 
     fn cfg() -> Config {
         let t = tempfile::tempdir().unwrap();

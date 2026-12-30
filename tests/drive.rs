@@ -394,6 +394,37 @@ case $N in
 }
 
 #[test]
+fn a_goal_whose_open_items_only_wait_or_tidy_up_is_planned_on() {
+    if !have_syscribe() {
+        return;
+    }
+    let p = Product::new(&["PI-DM-010", "PI-DM-020", "PI-DM-030"]);
+    std::fs::write(p.root().join("model/Plan/PI-DM-001.md"), "---\ntype: PlanningItem\nid: PI-DM-001\nname: The demo\nstatus: todo\nitemType: feature\nachieves:\n- REQ-DM-001\nmetadata:\n- type: Hobsmith::WorkItem\n  kind: goal\n---\n\nBuild the demo.\n").unwrap();
+    // One waits for a person, one waits for that one, and one tidies up after a review.
+    let under = |i: &str, more: &str| p.item(i).replace("achieves:\n- REQ-DM-001\n", &format!("parent: PI-DM-001\n{more}"));
+    std::fs::write(p.root().join("model/Plan/PI-DM-010.md"), under("PI-DM-010", "questions:\n- id: Q1\n  text: Red or green?\n  status: open\n")).unwrap();
+    std::fs::write(p.root().join("model/Plan/PI-DM-020.md"), under("PI-DM-020", "blockedBy:\n- PI-DM-010\n")).unwrap();
+    std::fs::write(p.root().join("model/Plan/PI-DM-030.md"), under("PI-DM-030", "") + "\nFollow-up of the review of PI-DM-005, by Hobsmith's workflow.\n").unwrap();
+    p.git(&["add", "."]);
+    p.git(&["commit", "-qm", "a goal"]);
+    p.script("planner", r#"cp .hobsmith/brief.md "$FAKE/plan-$N"; ls "$FAKE" | grep -c '^done-' > "$FAKE/before-$N"
+if [ $N = 1 ]; then echo '{"status": "finished", "missing": [{"what": "the big part", "shown_by": "it is not there"}], "items": [{"key": "a", "name": "The big part", "kind": "model-work", "body": "Make it.", "acceptance": "It is there"}]}' > .hobsmith/result.json
+else echo '{"status": "finished", "missing": [], "items": []}' > .hobsmith/result.json; fi"#);
+    p.script("author", r#"touch "$FAKE/done-$item"; req "$(first)" "do a thing for $item"; finish"#);
+    let _d = p.start(&["drive", "--stay"]);
+    p.wait("rest", || p.log().contains("waiting for a decision"));
+    let log = p.log();
+    assert_eq!(std::fs::read_to_string(p.path("fake/before-1")).unwrap().trim(), "0", "the planner comes before the tidying up: {log}");
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(p.calls("planner"), 2, "asked once more when only waiting items are left, and then not again: {log}");
+    assert!(log.contains("the planner found nothing more to plan now"), "{log}");
+    let plan: String = std::fs::read_dir(p.root().join("model/Plan")).unwrap().map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap()).collect();
+    assert!(plan.contains("name: The big part") && plan.contains("text: It is there"), "{log}");
+    assert!(done(&p.root(), "PI-DM-030") && p.path("fake/done-PI-DM-030").exists(), "{log}");
+    assert!(!p.path("fake/done-PI-DM-010").exists() && !p.path("fake/done-PI-DM-020").exists(), "{log}");
+}
+
+#[test]
 fn a_scout_and_a_gap_rule_find_work_and_neither_does_it_twice() {
     if !have_syscribe() {
         return;

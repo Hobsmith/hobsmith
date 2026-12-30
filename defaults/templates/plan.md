@@ -16,6 +16,12 @@ What recent items took:
 
 {{sizes}}
 
+Before you propose, compare the goal with what there is. Go through what the goal and the accepted decisions ask for (stages, parts,
+something that has to run as a whole), open the product, and see what of it is not there, or only in part. Write these gaps as `missing`,
+the biggest first, each with what shows it, and propose for the biggest first. Tidying up after finished work is not for you, unless it
+stands in the way: others look for that. When the rest of the way is planned already, propose nothing: `"items": []` with the reason in
+`missing`.
+
 Propose the next steps towards this goal: not the whole route, only what should be done next.
 Prefer work that can start now, on decisions already accepted, over work that has to wait.
 Each step is a work item of one of these kinds:
@@ -50,7 +56,7 @@ Rules:
 
 Write your proposal as JSON to `{{result_path}}`:
 
-{"status": "finished", "items": [{"key": "a", "name": "...", "kind": "...", "body": "...", "after": [], "writes": [], "makes": [], "needs": [], "acceptance": ["..."], "priority": "medium"}]}
+{"status": "finished", "missing": [{"what": "...", "shown_by": "..."}], "items": [{"key": "a", "name": "...", "kind": "...", "body": "...", "after": [], "writes": [], "makes": [], "needs": [], "acceptance": ["..."], "priority": "medium"}]}
 
 If the goal is reached and nothing is left to do for it, do not look for work to propose: write
 {"status": "reached", "summary": "what the goal asks, and where each thing is"} instead. A person has the last word on it.
