@@ -2,7 +2,7 @@
 type: ADR
 id: ADR-SMT-054
 name: "Work that comes closer goes on by itself, the planner has a turn beside small items, and reviews ask what happens on a wrong call"
-status: proposed
+status: accepted
 ---
 
 ## Context
@@ -46,5 +46,7 @@ The owner on 30 December 2026, after a list of five improvements of which these 
 - An item can cost twice its budget before a person is asked.
 - A project with its own texts gets decisions 3 and 4 when it takes over the new wording of `plan.md`, `review-plan.md`, `review.md` and
   `model-work.md`. Decisions 1, 2 and 5 need nothing.
-- REQ-SMT-032#drive says that a goal is planned again "when the goal has no open item left". With decision 2 it has to read: "and plan again when
-  the goal has no open item left that brings it further". The owner has not been asked yet; the requirement keeps its words until then.
+- REQ-SMT-032#drive said that a goal is planned again "when the goal has no open item left". It reads now "and plan again when the goal has no
+  open item left that brings it further".
+
+The owner accepted this decision and the new words of REQ-SMT-032 on 30 December 2026.
