@@ -96,12 +96,12 @@ fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// The workflow node each run in flight is at (ADR-SMT-028): item → node.
-static NODES: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// The workflow node each run in flight is at (ADR-SMT-028), and since when: item → node, time.
+static NODES: std::sync::Mutex<std::collections::BTreeMap<String, (String, u64)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// Record that a run is now at `node` of its workflow, for `hobsmith status`.
 pub fn mark_node(item: &str, node: &str) {
-    NODES.lock().unwrap_or_else(|e| e.into_inner()).insert(item.to_string(), node.to_string());
+    NODES.lock().unwrap_or_else(|e| e.into_inner()).insert(item.to_string(), (node.to_string(), now()));
     beat_now();
 }
 
@@ -160,13 +160,24 @@ fn write_heartbeat(path: &std::path::Path) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .iter()
-        .map(|(item, (profile, started))| serde_json::json!({"item": item, "profile": profile, "started": started, "node": nodes.get(item)}))
+        .map(|(item, (profile, started))| serde_json::json!({"item": item, "profile": profile, "started": started, "node": nodes.get(item).map(|n| &n.0), "node_since": nodes.get(item).map(|n| n.1)}))
         .collect();
     let beat = serde_json::json!({"pid": std::process::id(), "at": now(), "runs": runs});
     let tmp = path.with_extension("json.tmp");
     if std::fs::write(&tmp, beat.to_string()).is_ok() {
         let _ = std::fs::rename(&tmp, path);
     }
+}
+
+/// Why a run of the heartbeat looks stalled, if it does: the step it is at has taken longer than `limit` seconds. How long
+/// the whole run takes says nothing, as it goes through many steps.
+pub fn stalled(run: &serde_json::Value, now: u64, limit: u64) -> Option<String> {
+    let since = run["node_since"].as_u64().or(run["started"].as_u64())?;
+    let took = now.saturating_sub(since);
+    (took > limit).then(|| {
+        let at = run["node"].as_str().map(|n| format!(" at `{n}`")).unwrap_or_default();
+        format!("{} is{at} for {} min, more than its limit of {} min", run["item"].as_str().unwrap_or_default(), took / 60, limit / 60)
+    })
 }
 
 /// Write the heartbeat now and every 30 seconds for the life of the process.

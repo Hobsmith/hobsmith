@@ -997,9 +997,7 @@ fn run(cli: &Cli) -> Result<i32> {
                     let elapsed = now.saturating_sub(r["started"].as_u64().unwrap_or(now));
                     if let Some(p) = cfg.profiles.profile.get(profile) {
                         let limit = hobsmith::config::parse_duration(&p.attempt_time).map(|d| d.as_secs()).unwrap_or(3600) * p.attempts as u64 + 600;
-                        if elapsed > limit {
-                            stalled.push(format!("{item} has run {} min, more than its limit of {} min", elapsed / 60, limit / 60));
-                        }
+                        stalled.extend(hobsmith::lock::stalled(r, now, limit));
                     }
                     runs.push((item, profile.to_string(), elapsed, r["node"].as_str().map(str::to_string)));
                 }
