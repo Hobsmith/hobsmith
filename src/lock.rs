@@ -222,6 +222,14 @@ pub fn epoch_now() -> u64 {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_long_run_is_not_stalled_and_a_long_step_is() {
+        let run = |since: Option<u64>| serde_json::json!({"item": "PI-1", "started": 0, "node": "review", "node_since": since});
+        assert_eq!(super::stalled(&run(Some(9000)), 10000, 7800), None);
+        assert_eq!(super::stalled(&run(Some(1000)), 10000, 7800).unwrap(), "PI-1 is at `review` for 150 min, more than its limit of 130 min");
+        assert!(super::stalled(&run(None), 10000, 7800).is_some(), "a heartbeat of an older version");
+    }
+
+    #[test]
     fn one_holder() {
         let d = tempfile::tempdir().unwrap();
         let held = super::acquire_in(d.path(), "P").unwrap();
