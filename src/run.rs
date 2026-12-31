@@ -535,6 +535,9 @@ impl Run<'_> {
         }
         let before = |p: &str| git(&self.root, &["show", &format!("{}:{p}", self.walk.base)]).ok();
         out.extend(reserved_breaches(&w.dir, &self.cfg.project.product.model, self.cfg.project.owner.reserves("adr.accept"), changed, before));
+        let kinds: Vec<&str> = self.cfg.kinds.kind.keys().map(String::as_str).collect();
+        let before = |p: &str| git(&self.root, &["show", &format!("{}:{p}", self.walk.base)]).ok();
+        out.extend(crate::drive::work_item_breaches(&w.dir, &self.cfg.project.product.model, &kinds, changed, before));
         Ok(out)
     }
 
@@ -848,6 +851,7 @@ impl Run<'_> {
         values.insert("attempt_time".into(), attempt_time.to_string());
         values.insert("ids".into(), self.ids_text.clone());
         values.insert("roles".into(), roles_text(self.cfg));
+        values.insert("kinds".into(), crate::drive::kinds_text(self.cfg));
         values.insert("board".into(), board_text(self.journal, &mut self.client, &self.item)?);
         values.insert("skills".into(), given.text.clone());
         for (k, v) in &out_values {

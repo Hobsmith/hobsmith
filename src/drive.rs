@@ -334,13 +334,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
     let (adapter, _) = adapter_for(cfg, &planner)?;
     ready(cfg, &planner, adapter.as_ref(), progress)?;
     let (refs, ref_dirs) = references(cfg, local);
-    let kinds: Vec<String> = cfg
-        .kinds
-        .kind
-        .iter()
-        .filter(|(_, k)| k.planner.is_none())
-        .map(|(n, k)| format!("- `{n}`: {}", k.description.as_deref().unwrap_or("(no description)")))
-        .collect();
+    let kinds = kinds_text(cfg);
     let base = git(&root, &["rev-parse", "HEAD"])?;
     let _mark = crate::lock::mark_run(goal, &planner);
     {
@@ -426,7 +420,7 @@ pub fn plan_goal(cfg: &Config, local: &Local, journal: &Journal, goal: &str, sco
                     values.insert("item_body", body.clone());
                     values.insert("model", cfg.project.product.model.clone());
                     values.insert("references", refs.clone());
-                    values.insert("kinds", kinds.join("\n"));
+                    values.insert("kinds", kinds.clone());
                     values.insert("max_items", max_items.to_string());
                     values.insert("gaps", if scout.is_some() { crate::gaps::overview(cfg)? } else { "not looked for in this step".into() });
                     values.insert("result_path", RESULT_FILE.into());
@@ -1315,6 +1309,47 @@ pub fn id_breaches(ws: &Path, model: &str, product: &str, changed: &[String], hi
     out
 }
 
+/// The kinds a work item can be given, one line each, for a brief: those that are not planned as goals.
+pub fn kinds_text(cfg: &Config) -> String {
+    cfg.kinds
+        .kind
+        .iter()
+        .filter(|(_, k)| k.planner.is_none())
+        .map(|(n, k)| format!("- `{n}`: {}", k.description.as_deref().unwrap_or("(no description)")))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Work items that a result writes by hand and that the driver could not start (PI-SMT-132): a planning item
+/// that is new in the result must name a kind of `kinds` in its `Hobsmith::WorkItem` metadata. An item that
+/// `hobsmith plan` writes gets one; one that an agent writes as a file had none, and every such item waited
+/// on the owner. `before` gives a file as it was at the base; an item that existed there is left alone.
+pub fn work_item_breaches(ws: &Path, model: &str, kinds: &[&str], changed: &[String], before: impl Fn(&str) -> Option<String>) -> Vec<crate::workspace::ScopeBreach> {
+    let front = |t: &str| -> Value {
+        let yaml = t.strip_prefix("---\n").and_then(|t| t.split_once("\n---")).map(|(f, _)| f).unwrap_or("");
+        serde_yaml_ng::from_str(yaml).unwrap_or(Value::Null)
+    };
+    let mut out = Vec::new();
+    for path in changed.iter().filter(|p| p.starts_with(&format!("{model}/")) && p.ends_with(".md")) {
+        let Ok(text) = std::fs::read_to_string(ws.join(path)) else { continue };
+        let now = front(&text);
+        if now["type"] != "PlanningItem" || before(path).is_some_and(|t| front(&t)["type"] == "PlanningItem") {
+            continue;
+        }
+        let kind = now["metadata"].as_array().into_iter().flatten().find(|m| m["type"] == "Hobsmith::WorkItem").and_then(|m| m["kind"].as_str());
+        let reason = match kind {
+            Some(k) if kinds.contains(&k) => continue,
+            Some(k) => format!("a work item of the kind `{k}`, which is not a kind of hobsmith/kinds.toml ({})", kinds.join(", ")),
+            None => format!(
+                "a work item that names no kind, so Hobsmith cannot start it; give it `metadata: [{{type: Hobsmith::WorkItem, kind: <one of {}>, writes: [<paths>]}}]`, and its order in `blockedBy`",
+                kinds.join(", ")
+            ),
+        };
+        out.push(crate::workspace::ScopeBreach { path: path.clone(), reason });
+    }
+    out
+}
+
 /// Decisions of a person that a result takes by itself (REQ-SMT-012): Syscribe refuses the command that takes them, and
 /// here the files are looked at, as an agent can also write into those. `before` gives a file as it was at the base.
 pub fn reserved_breaches(ws: &Path, model: &str, adrs_too: bool, changed: &[String], before: impl Fn(&str) -> Option<String>) -> Vec<crate::workspace::ScopeBreach> {
@@ -1569,6 +1604,33 @@ mod tests {
         let b = id_breaches(t.path(), "model", "EX", &changed, &highest, &blocks);
         assert_eq!(b.len(), 1);
         assert!(b[0].reason.contains("ADR-EX-031"));
+    }
+
+    #[test]
+    fn a_work_item_written_by_hand_must_name_a_kind() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(t.path().join("model/Plan")).unwrap();
+        let item = |id: &str, meta: &str| format!("---\ntype: PlanningItem\nid: {id}\nname: n\nstatus: todo\n{meta}---\n\nText.\n");
+        let files = [
+            ("PI-EX-010", item("PI-EX-010", "")),
+            ("PI-EX-011", item("PI-EX-011", "metadata:\n- type: Hobsmith::WorkItem\n  kind: code\n  writes:\n  - src/**\n")),
+            ("PI-EX-012", item("PI-EX-012", "metadata:\n- type: Hobsmith::WorkItem\n  kind: coding\n")),
+            ("PI-EX-013", item("PI-EX-013", "metadata:\n- type: Other::Mark\n  kind: code\n")),
+            ("PI-EX-001", item("PI-EX-001", "")),
+        ];
+        for (id, text) in &files {
+            std::fs::write(t.path().join(format!("model/Plan/{id}.md")), text).unwrap();
+        }
+        std::fs::write(t.path().join("model/Plan/ADR-EX-020.md"), "---\ntype: ADR\nid: ADR-EX-020\n---\n").unwrap();
+        let mut changed: Vec<String> = files.iter().map(|(id, _)| format!("model/Plan/{id}.md")).collect();
+        changed.push("model/Plan/ADR-EX-020.md".into());
+        // PI-EX-001 stood at the base without a kind: a result that edits it is not to blame.
+        let before = |p: &str| p.ends_with("PI-EX-001.md").then(|| item("PI-EX-001", ""));
+        let b = work_item_breaches(t.path(), "model", &["code", "model-work"], &changed, before);
+        let paths: Vec<&str> = b.iter().map(|b| b.path.as_str()).collect();
+        assert_eq!(paths, ["model/Plan/PI-EX-010.md", "model/Plan/PI-EX-012.md", "model/Plan/PI-EX-013.md"]);
+        assert!(b[0].reason.contains("names no kind") && b[0].reason.contains("code, model-work") && b[0].reason.contains("blockedBy"));
+        assert!(b[1].reason.contains("`coding`"));
     }
 
     #[test]

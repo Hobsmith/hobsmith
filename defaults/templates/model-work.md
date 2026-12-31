@@ -14,6 +14,13 @@ You may change only: {{writable}}. Never change: {{protected}}.
 ADRs you write stay at status `proposed`; requirements at `draft` or `review`. A person accepts
 and approves them. Do not answer questions recorded for a person.
 
+A work item that you write into the model as a `PlanningItem` needs, beside its text, the metadata
+by which Hobsmith starts it: `metadata: [{type: Hobsmith::WorkItem, kind: <kind>, writes: [<paths it will change>]}]`,
+with one of these kinds:
+{{kinds}}
+Put the order of the items in `blockedBy`, not only in their text: Hobsmith starts an item when the
+items named there are done. An item without a kind is sent back to you.
+
 Say of every call, input and value that you describe what happens when it is wrong or missing, comes too early or too late, or asks
 for something that is not supported. Where a source leaves it open, decide it and mark it as a decision of this project.
 
